@@ -57,6 +57,19 @@
   #modal .card { width: 100%; max-width: 460px; margin: 0; }
   #modal label { display: block; margin: 10px 0 4px; color: var(--dim); font-size: 13px; }
   #modal input, #modal select, #modal textarea { width: 100%; }
+  .media { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+  .media .item { border: 1px solid var(--line); border-radius: 12px; padding: 8px; background: #0f0520; }
+  .media .item.on { border-color: var(--green); box-shadow: 0 0 12px #59ff9955; }
+  .media img, .media .noimg { width: 100%; aspect-ratio: 9 / 16; object-fit: cover; border-radius: 8px; background: #000; display: block; }
+  .media .pick { position: relative; cursor: crosshair; }
+  .media .pick::after { content: ""; position: absolute; left: var(--fx); top: var(--fy); width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px #000a, 0 0 10px var(--pink); pointer-events: none; }
+  .media .noimg { display: flex; align-items: center; justify-content: center; color: var(--dim); font-size: 12px; }
+  .media .name { font-size: 12px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin: 6px 0; }
+  .music-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px; border: 1px solid var(--line); border-radius: 12px; margin-bottom: 8px; }
+  .music-row.on { border-color: var(--green); }
+  .music-row audio { height: 34px; max-width: 100%; }
+  .bar { height: 8px; background: #2a1448; border-radius: 99px; overflow: hidden; margin-top: 8px; }
+  .bar > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--pink), var(--cyan)); transition: width .3s; }
   @media (max-width: 640px) { main { padding: 12px; } th, td { font-size: 13px; } }
 </style>
 </head>
@@ -86,6 +99,7 @@
       <button data-tab="reports">Şikâyetler</button>
       <button data-tab="msgs">Mesajlar</button>
       <button data-tab="gifts">Hediye Top</button>
+      <button data-tab="dontenter">Sakın Girme!</button>
       <button data-tab="news">Duyurular</button>
       <button data-tab="words">Yasak kelimeler</button>
     </nav>
@@ -117,8 +131,10 @@
         <select id="bMode">
           <option value="classic">Klasik</option><option value="illusion">İllüzyon</option>
           <option value="blackout">Blackout</option><option value="nightmare">Kâbus</option>
-          <option value="wake">Uyan</option>
+          <option value="wake">Uyan</option><option value="dont_enter">Sakın Girme!</option>
         </select>
+        <select id="bPeriod"><option value="all">Tüm zamanlar</option><option value="week">Bu hafta</option></select>
+        <span class="dim" id="bWeekInfo"></span>
         <button id="bLoad">Yenile</button>
       </div>
       <div class="card tablewrap"><table>
@@ -195,6 +211,64 @@
       </table></div>
     </div>
 
+    <div data-view="dontenter" class="hidden">
+      <div class="card">
+        <div class="row">
+          <h3 style="margin:0">SAKIN GİRME! modu</h3>
+          <span id="deState" class="tag off">—</span>
+          <span class="grow"></span>
+          <button id="deToggle" class="ok">Modu aç</button>
+        </div>
+        <p class="dim" style="margin-bottom:0">Açıkken oyuncular MODLAR ekranında görür. Arka planda aşağıdan seçtiğin video oynar, üstünde şeffaf cam yol uzanır. Oyuncu oyunu açınca (veya MODLAR ekranına girince) değişiklik gelir; video telefona <b>bir kez</b> iner ve saklanır. Kapatınca mod listeden kalkar, seçili olan oyuncular Klasik'e döner.</p>
+        <div class="row" style="margin-top:12px">
+          <label class="dim grow">Video karartması: <b id="deDimVal">25%</b>
+            <input type="range" id="deDim" min="0" max="0.85" step="0.05" value="0.25" style="width:100%"></label>
+          <button id="deDimSave" class="small">Kaydet</button>
+        </div>
+        <p class="dim" style="font-size:13px;margin:4px 0 0">Parlak videolarda karartmayı artır ki engeller kolay görünsün (önerilen %20–40).</p>
+        <div class="row" style="margin-top:12px">
+          <span class="dim grow">Tünel merkezi: <b id="deFocusVal">orta</b> — oyunda yolun ucu videonun bu noktasına oturur. Değiştirmek için aşağıda <b>oyundaki videonun önizlemesine tıkla</b> (halkanın tam ortasına).</span>
+          <button id="deFocusReset" class="small">Ortaya al</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0">Özel erişim</h3>
+        <p class="dim" style="margin-top:0">Mod <b>kapalıyken</b> sadece bu listedeki oyuncular görür (ör. test için ya da seçtiğin oyunculara erken erişim). Mod açıkken herkes zaten görür. Oyuncu oyunu yeniden açınca ya da MODLAR ekranına girince gelir.</p>
+        <div class="row">
+          <input id="deAccTo" placeholder="Oyuncu ID'si (VR-XXXXXX)" style="width:220px">
+          <input id="deAccNote" placeholder="Not (isteğe bağlı)" maxlength="80" class="grow">
+          <button id="deAccAdd" class="ok">Erişim ver</button>
+        </div>
+        <div class="tablewrap" style="margin-top:10px"><table>
+          <thead><tr><th>Oyuncu</th><th>Not</th><th>Tarih</th><th></th></tr></thead>
+          <tbody id="deAccList"></tbody>
+        </table></div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0">Arka plan videoları</h3>
+        <p class="dim" style="margin-top:0">mp4 / mov / webm seç: panel otomatik olarak telefona uygun hâle getirir (dikey 540×960, sessiz, en fazla 60 sn, .ogv). Kısa döngüler en iyisi: <b>15–30 sn</b> ve <b>10 MB altı</b> (Supabase ücretsiz planında aylık 5 GB indirme var; her oyuncu her videoyu bir kez indirir).</p>
+        <div class="row">
+          <input type="file" id="deVideoFile" accept="video/*,.ogv" class="grow">
+          <button id="deVideoUp" class="ok">Çevir ve yükle</button>
+        </div>
+        <div id="deVideoProg" class="hidden"><div class="dim" id="deVideoMsg" style="margin-top:8px"></div><div class="bar"><div id="deVideoBar"></div></div></div>
+        <div class="media" id="deVideos" style="margin-top:14px"></div>
+      </div>
+
+      <div class="card">
+        <h3 style="margin-top:0">Müzik</h3>
+        <p class="dim" style="margin-top:0">mp3 veya ogg yükle (en fazla 20 MB). Seçili müzik yoksa oyunun kendi telifsiz müziği çalar. <b>Telif hakkı sende olmayan şarkı yükleme</b> — mağazalar uygulamayı kaldırabilir. Tempo (BPM) yazarsan ışık efektleri ritme oturur.</p>
+        <div class="row">
+          <input type="file" id="deMusicFile" accept=".mp3,.ogg,audio/mpeg,audio/ogg" class="grow">
+          <input type="number" id="deBpm" min="40" max="240" placeholder="BPM (isteğe bağlı)" style="width:170px">
+          <button id="deMusicUp" class="ok">Yükle</button>
+        </div>
+        <div style="margin-top:14px" id="deMusic"></div>
+      </div>
+    </div>
+
     <div data-view="news" class="hidden">
       <div class="card">
         <h3 style="margin-top:0" id="nFormTitle">Yeni duyuru</h3>
@@ -231,7 +305,7 @@
 const SUPABASE_URL = "https://yrgrezgmupoqnocaomia.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_LsmuPSowNN1Tp3qAb6qUqw_nT2tdceU";
 const PAGE = 50;
-const MODES = { classic: "Klasik", illusion: "İllüzyon", blackout: "Blackout", nightmare: "Kâbus", wake: "Uyan" };
+const MODES = { classic: "Klasik", illusion: "İllüzyon", blackout: "Blackout", nightmare: "Kâbus", wake: "Uyan", dont_enter: "Sakın Girme!" };
 
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 const $ = (id) => document.getElementById(id);
@@ -288,7 +362,7 @@ function show(tab, keepMsg = false) {
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll("[data-view]").forEach((v) => v.classList.toggle("hidden", v.dataset.view !== tab));
   if (!keepMsg) say("");
-  ({ dash: loadStats, players: loadPlayers, board: loadBoard, reports: loadReports, msgs: loadMsgs, gifts: loadGifts, news: loadNews, words: loadWords })[tab]();
+  ({ dash: loadStats, players: loadPlayers, board: loadBoard, reports: loadReports, msgs: loadMsgs, gifts: loadGifts, dontenter: loadDontEnter, news: loadNews, words: loadWords })[tab]();
 }
 
 // ---- özet
@@ -326,6 +400,7 @@ async function loadPlayers() {
       btn("İsim", () => renamePlayer(p)),
       btn("Skorlar", () => scoresDialog(p)),
       btn("Hediye", () => { show("gifts"); $("gTo").value = p.public_id || ""; }),
+      btn("Moda erişim", () => { show("dontenter"); $("deAccTo").value = p.public_id || ""; }),
       btn("Mesaj", () => messageDialog(p)),
       banActive(p) ? btn("Banı kaldır", () => unban(p), "small ok") : btn("Banla", () => banDialog(p), "small danger"),
       btn("Sil", () => deletePlayer(p), "small danger"))),
@@ -443,10 +518,23 @@ async function deletePlayer(p) {
 }
 
 // ---- sıralama (mod bazında, skor silme)
+// Haftalık tablo haftası: pazartesi 00:00 İstanbul (UTC+3, yaz saati yok) — sunucudaki current_week() ile aynı
+function currentWeek() {
+  const d = new Date(Date.now() + 3 * 3600 * 1000);
+  const dow = (d.getUTCDay() + 6) % 7;  // pazartesi = 0
+  d.setUTCDate(d.getUTCDate() - dow);
+  return d.toISOString().slice(0, 10);
+}
 async function loadBoard() {
   const mode = $("bMode").value;
-  const rows = check(await sb.from("scores").select("player_id,score,duration,updated_at,players(nickname,public_id,banned)")
-    .eq("mode", mode).order("score", { ascending: false }).limit(100));
+  const weekly = $("bPeriod").value === "week";
+  const wk = currentWeek();
+  const end = new Date(Date.parse(wk + "T00:00:00+03:00") + 7 * 864e5);
+  $("bWeekInfo").textContent = weekly ? `Hafta: ${new Date(wk + "T12:00:00").toLocaleDateString("tr-TR")} · sıfırlanma ${end.toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" })}` : "";
+  let q = sb.from(weekly ? "weekly_scores" : "scores").select("player_id,score,duration,updated_at,players(nickname,public_id,banned)")
+    .eq("mode", mode).order("score", { ascending: false }).limit(100);
+  if (weekly) q = q.eq("week", wk);
+  const rows = check(await q);
   $("bBody").replaceChildren(...rows.map((s, i) => el("tr", {},
     el("td", { class: "dim", textContent: "#" + (i + 1) }),
     el("td", {}, s.players?.nickname ?? "?", el("code", { textContent: " " + (s.players?.public_id ?? ""), style: "color:var(--dim);font-size:12px" }), s.players?.banned ? el("span", { class: "tag ban", textContent: " engelli", style: "margin-left:6px" }) : ""),
@@ -454,15 +542,18 @@ async function loadBoard() {
     el("td", { class: "dim", textContent: Math.round(s.duration) + " sn" }),
     el("td", { class: "dim", textContent: fmtDate(s.updated_at) }),
     el("td", {}, btn("Skoru sil", async () => {
-      if (!confirm(`${s.players?.nickname ?? "?"} adlı oyuncunun ${MODES[mode]} skoru (${fmtNum(s.score)}) silinsin mi?`)) return;
-      check(await sb.from("scores").delete().eq("player_id", s.player_id).eq("mode", mode));
+      if (!confirm(`${s.players?.nickname ?? "?"} adlı oyuncunun ${MODES[mode]} ${weekly ? "bu haftaki " : ""}skoru (${fmtNum(s.score)}) silinsin mi?`)) return;
+      let del = sb.from(weekly ? "weekly_scores" : "scores").delete().eq("player_id", s.player_id).eq("mode", mode);
+      if (weekly) del = del.eq("week", wk);
+      check(await del);
       say("Skor silindi."); loadBoard();
     }, "small danger")),
   )));
-  if (!rows.length) $("bBody").replaceChildren(el("tr", {}, el("td", { colSpan: 6, class: "dim", textContent: "Bu modda henüz skor yok." })));
+  if (!rows.length) $("bBody").replaceChildren(el("tr", {}, el("td", { colSpan: 6, class: "dim", textContent: weekly ? "Bu hafta bu modda henüz skor yok." : "Bu modda henüz skor yok." })));
 }
 $("bLoad").onclick = loadBoard;
 $("bMode").onchange = loadBoard;
+$("bPeriod").onchange = loadBoard;
 
 // ---- şikâyetler
 async function loadReports() {
@@ -641,6 +732,218 @@ async function loadGifts() {
   )));
   if (!rows.length) $("gList").replaceChildren(el("tr", {}, el("td", { colSpan: 7, class: "dim", textContent: "Henüz hediye yok." })));
 }
+
+// ---- SAKIN GİRME! modu: aç/kapat, video ve müzik kütüphanesi (Supabase Storage "mode-media")
+const DE_ID = "dont_enter", BUCKET = "mode-media";
+let deRow = null;
+const pubUrl = (path) => sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
+const fmtMB = (b) => (b / 1048576).toFixed(1) + " MB";
+const slug = (name) => name.replace(/\.[^.]+$/, "").replace(/ı/g, "i").normalize("NFD").replace(/[̀-ͯ]/g, "")
+  .replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase().slice(0, 40) || "dosya";
+
+async function deSave(fields, okMsg) {
+  check(await sb.from("modes").update({ ...fields, updated_at: new Date().toISOString() }).eq("id", DE_ID));
+  if (okMsg) say(okMsg);
+  await loadDontEnter(true);
+}
+async function loadDontEnter(keepMsg) {
+  let res = await sb.from("modes").select("id,enabled,video_url,music_url,music_bpm,video_dim,video_focus_x,video_focus_y").eq("id", DE_ID).maybeSingle();
+  if (res.error) res = await sb.from("modes").select("id,enabled,video_url,music_url,music_bpm,video_dim").eq("id", DE_ID).maybeSingle();
+  if (res.error || !res.data) {
+    say("Sunucu bu modu henüz tanımıyor: tools/supabase/migrations/005_dont_enter_mode.sql dosyasını Supabase SQL Editor'da çalıştır.", true);
+    return;
+  }
+  deRow = res.data;
+  $("deState").textContent = deRow.enabled ? "oyuncularda açık" : "kapalı";
+  $("deState").className = "tag " + (deRow.enabled ? "on" : "off");
+  $("deToggle").textContent = deRow.enabled ? "Modu kapat" : "Modu aç";
+  $("deToggle").className = deRow.enabled ? "danger" : "ok";
+  $("deDim").value = deRow.video_dim ?? 0.25;
+  $("deDimVal").textContent = Math.round($("deDim").value * 100) + "%";
+  if (!keepMsg) $("deBpm").value = deRow.music_bpm || "";
+  const fx = deRow.video_focus_x ?? 0.5, fy = deRow.video_focus_y ?? 0.5;
+  $("deFocusVal").textContent = Math.abs(fx - 0.5) < 0.01 && Math.abs(fy - 0.5) < 0.01 ? "tam orta" : `yatay %${Math.round(fx * 100)}, dikey %${Math.round(fy * 100)}`;
+  await Promise.all([deListVideos(), deListMusic(), deListAccess()]);
+}
+$("deToggle").onclick = async () => {
+  if (!deRow) return;
+  if (!deRow.enabled && !deRow.video_url && !confirm("Henüz video seçilmedi; oyuncular koyu düz arka plan görecek. Yine de açılsın mı?")) return;
+  if (deRow.enabled && !confirm("Mod kapatılsın mı? Oyuncuların listesinden kalkar.")) return;
+  await deSave({ enabled: !deRow.enabled }, deRow.enabled ? "Mod kapatıldı." : "Mod açıldı. Oyuncular oyunu açınca ya da MODLAR ekranına girince görür.");
+};
+$("deDim").oninput = () => $("deDimVal").textContent = Math.round($("deDim").value * 100) + "%";
+$("deFocusReset").onclick = () => deSave({ video_focus_x: 0.5, video_focus_y: 0.5 }, "Tünel merkezi ortaya alındı.");
+
+async function deListAccess() {
+  const res = await sb.from("mode_access").select("player_id,note,created_at,player:players(nickname,public_id)").eq("mode", DE_ID).order("created_at", { ascending: false });
+  if (res.error) {
+    $("deAccList").replaceChildren(el("tr", {}, el("td", { colSpan: 4, class: "err", textContent: "Özel erişim için 006_weekly_access.sql dosyasını Supabase'de çalıştır." })));
+    return;
+  }
+  $("deAccList").replaceChildren(...res.data.map((a) => el("tr", {},
+    el("td", {}, a.player ? a.player.nickname + " " : "?", el("code", { textContent: a.player?.public_id ?? "", style: "color:var(--cyan);font-size:12px" })),
+    el("td", { class: "wrap dim", textContent: a.note || "—" }),
+    el("td", { class: "dim", textContent: fmtDate(a.created_at) }),
+    el("td", {}, btn("Erişimi kaldır", async () => {
+      if (!confirm(`${a.player?.nickname ?? "?"} adlı oyuncunun özel erişimi kaldırılsın mı?`)) return;
+      check(await sb.from("mode_access").delete().eq("player_id", a.player_id).eq("mode", DE_ID));
+      say("Erişim kaldırıldı."); deListAccess();
+    }, "small danger")))));
+  if (!res.data.length) $("deAccList").replaceChildren(el("tr", {}, el("td", { colSpan: 4, class: "dim", textContent: "Listede kimse yok." })));
+}
+$("deAccAdd").onclick = async () => {
+  const to = $("deAccTo").value.trim().toUpperCase();
+  if (!to) return say("Oyuncu ID'sini yaz (Oyuncular sekmesinde görünür, ör. VR-7K3F9Q).", true);
+  const found = check(await sb.from("players").select("id,nickname,public_id").eq("public_id", to).limit(1));
+  if (!found.length) return say(`${to} ID'li oyuncu bulunamadı.`, true);
+  const res = await sb.from("mode_access").upsert({ player_id: found[0].id, mode: DE_ID, note: $("deAccNote").value.trim() }, { onConflict: "player_id,mode" });
+  check(res);
+  $("deAccTo").value = ""; $("deAccNote").value = "";
+  say(`${found[0].nickname} (${to}) artık mod kapalıyken de "Sakın Girme!"yi görür.`);
+  deListAccess();
+};
+$("deDimSave").onclick = () => deSave({ video_dim: Number($("deDim").value) }, "Karartma kaydedildi.");
+
+async function deList(folder) {
+  const { data, error } = await sb.storage.from(BUCKET).list(folder, { limit: 200, sortBy: { column: "created_at", order: "desc" } });
+  if (error) { say("Depo okunamadı: " + error.message + " (005 SQL dosyası çalıştırıldı mı?)", true); return []; }
+  return (data || []).filter((f) => f.id);
+}
+async function deListVideos() {
+  const files = await deList("videos");
+  const thumbs = new Set(files.filter((f) => f.name.endsWith(".jpg")).map((f) => f.name));
+  const vids = files.filter((f) => f.name.endsWith(".ogv"));
+  $("deVideos").replaceChildren(...vids.map((f) => {
+    const path = "videos/" + f.name, url = pubUrl(path), on = deRow?.video_url === url;
+    const thumb = f.name.replace(/\.ogv$/, ".jpg");
+    let preview = thumbs.has(thumb) ? el("img", { src: pubUrl("videos/" + thumb), alt: "", loading: "lazy" }) : el("div", { class: "noimg", textContent: "önizleme yok" });
+    if (on) {
+      // Oyundaki video: tıklanan nokta "tünel merkezi" olur (yolun ucu oraya hizalanır)
+      preview = el("div", { class: "pick", title: "Halkanın merkezine tıkla", on: { click: (e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        const fx = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), fy = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+        deSave({ video_focus_x: Math.round(fx * 1000) / 1000, video_focus_y: Math.round(fy * 1000) / 1000 }, "Tünel merkezi kaydedildi.");
+      } } }, preview);
+      preview.style.setProperty("--fx", ((deRow.video_focus_x ?? 0.5) * 100) + "%");
+      preview.style.setProperty("--fy", ((deRow.video_focus_y ?? 0.5) * 100) + "%");
+    }
+    return el("div", { class: "item" + (on ? " on" : "") },
+      preview,
+      el("div", { class: "name", textContent: f.name.replace(/^\d+_/, "") + " · " + fmtMB(f.metadata?.size || 0), title: f.name }),
+      el("div", { class: "row" },
+        on ? el("span", { class: "tag on", textContent: "oyunda" }) : btn("Kullan", () => deSave({ video_url: url }, "Video seçildi. Oyuncular bir sonraki açılışta görür."), "small ok"),
+        btn("Sil", async () => {
+          if (!confirm(on ? "Bu video şu an oyunda. Silinirse oyuncular koyu arka plan görür. Silinsin mi?" : "Video silinsin mi?")) return;
+          check(await sb.storage.from(BUCKET).remove([path, "videos/" + thumb]));
+          if (on) await deSave({ video_url: null }); else await deListVideos();
+          say("Video silindi.");
+        }, "small danger")));
+  }));
+  if (!vids.length) $("deVideos").replaceChildren(el("div", { class: "dim", textContent: "Henüz video yok. Yukarıdan bir video yükle." }));
+}
+async function deListMusic() {
+  const files = (await deList("music")).filter((f) => /\.(mp3|ogg)$/.test(f.name));
+  const def = !deRow?.music_url;
+  const rows = [el("div", { class: "music-row" + (def ? " on" : "") },
+    el("b", { textContent: "Varsayılan (oyunun telifsiz müziği)", class: "grow" }),
+    def ? el("span", { class: "tag on", textContent: "oyunda" }) : btn("Kullan", () => deSave({ music_url: null }, "Varsayılan müziğe dönüldü."), "small ok"))];
+  for (const f of files) {
+    const path = "music/" + f.name, url = pubUrl(path), on = deRow?.music_url === url;
+    rows.push(el("div", { class: "music-row" + (on ? " on" : "") },
+      el("span", { class: "grow", textContent: f.name.replace(/^\d+_/, "") + " · " + fmtMB(f.metadata?.size || 0) }),
+      el("audio", { controls: true, preload: "none", src: url }),
+      on ? el("span", { class: "tag on", textContent: "oyunda" }) : btn("Kullan", () => deSave({ music_url: url, music_bpm: Number($("deBpm").value) || null }, "Müzik seçildi."), "small ok"),
+      btn("Sil", async () => {
+        if (!confirm("Müzik silinsin mi?")) return;
+        check(await sb.storage.from(BUCKET).remove([path]));
+        if (on) await deSave({ music_url: null }); else await deListMusic();
+        say("Müzik silindi.");
+      }, "small danger")));
+  }
+  $("deMusic").replaceChildren(...rows);
+}
+
+$("deMusicUp").onclick = async () => {
+  const f = $("deMusicFile").files[0];
+  if (!f) return say("Önce bir mp3/ogg dosyası seç.", true);
+  const ext = f.name.split(".").pop().toLowerCase();
+  if (!["mp3", "ogg"].includes(ext)) return say("Sadece .mp3 veya .ogg.", true);
+  if (f.size > 20 * 1048576) return say("Müzik 20 MB'tan büyük olamaz.", true);
+  $("deMusicUp").disabled = true;
+  try {
+    const path = `music/${Date.now()}_${slug(f.name)}.${ext}`;
+    check(await sb.storage.from(BUCKET).upload(path, f, { contentType: ext === "mp3" ? "audio/mpeg" : "audio/ogg", cacheControl: "31536000" }));
+    $("deMusicFile").value = "";
+    if (confirm("Yüklendi. Bu müzik hemen oyunda kullanılsın mı?")) await deSave({ music_url: pubUrl(path), music_bpm: Number($("deBpm").value) || null }, "Müzik yüklendi ve seçildi.");
+    else { say("Müzik yüklendi."); await deListMusic(); }
+  } finally { $("deMusicUp").disabled = false; }
+};
+
+// Video dönüştürme: ffmpeg.wasm (tarayıcıda; ilk kullanımda ~30 MB indirilir, sonra önbellekte)
+let ffmpeg = null;
+function loadScript(src) {
+  return new Promise((ok, fail) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => fail(new Error("yüklenemedi: " + src)); document.head.append(s); });
+}
+async function getFFmpeg(progress) {
+  if (ffmpeg) return ffmpeg;
+  progress("Dönüştürücü yükleniyor (ilk seferde ~30 MB)…", 0.02);
+  await loadScript("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/ffmpeg.js");
+  await loadScript("https://cdn.jsdelivr.net/npm/@ffmpeg/util@0.12.1/dist/umd/index.js");
+  const { toBlobURL } = FFmpegUtil;
+  // Çekirdek ESM sürümü: ffmpeg.js çalışanı "module" türünde açar (importScripts yok, import() var)
+  const core = "https://cdn.jsdelivr.net/npm/@ffmpeg/core@0.12.6/dist/esm";
+  const ff = new FFmpegWASM.FFmpeg();
+  await ff.load({
+    coreURL: await toBlobURL(`${core}/ffmpeg-core.js`, "text/javascript"),
+    wasmURL: await toBlobURL(`${core}/ffmpeg-core.wasm`, "application/wasm"),
+    classWorkerURL: await toBlobURL("https://cdn.jsdelivr.net/npm/@ffmpeg/ffmpeg@0.12.10/dist/umd/814.ffmpeg.js", "text/javascript"),
+  });
+  ffmpeg = ff;
+  return ff;
+}
+// Dikey 9:16 ortadan kırp → 540×960, 24 kare/sn (telefonda akıcı ve küçük)
+const VF = "crop=w='min(iw,ih*9/16)':h='min(ih,iw*16/9)',scale=540:960,fps=24";
+async function convertVideo(f, prog) {
+  const ff = await getFFmpeg(prog);
+  const { fetchFile } = FFmpegUtil;
+  const inName = "in." + (f.name.split(".").pop() || "mp4").toLowerCase();
+  await ff.writeFile(inName, await fetchFile(f));
+  const onProg = ({ progress }) => prog("Dönüştürülüyor… (sekmeyi kapatma)", 0.05 + 0.85 * Math.min(1, Math.max(0, progress)));
+  ff.on("progress", onProg);
+  prog("Dönüştürülüyor… (sekmeyi kapatma)", 0.05);
+  const code = await ff.exec(["-i", inName, "-t", "60", "-vf", VF, "-an", "-c:v", "libtheora", "-q:v", "5", "out.ogv"]);
+  ff.off("progress", onProg);
+  if (code !== 0) throw new Error("Video dönüştürülemedi (bozuk ya da desteklenmeyen dosya).");
+  const ogv = new Blob([(await ff.readFile("out.ogv")).buffer], { type: "video/ogg" });
+  let jpg = null;
+  if (await ff.exec(["-ss", "0.5", "-i", inName, "-frames:v", "1", "-vf", VF.replace("540:960", "270:480"), "-q:v", "4", "thumb.jpg"]) === 0)
+    jpg = new Blob([(await ff.readFile("thumb.jpg")).buffer], { type: "image/jpeg" });
+  for (const n of [inName, "out.ogv", "thumb.jpg"]) await ff.deleteFile(n).catch(() => {});
+  return { ogv, jpg };
+}
+$("deVideoUp").onclick = async () => {
+  const f = $("deVideoFile").files[0];
+  if (!f) return say("Önce bir video seç.", true);
+  const prog = (text, p) => { $("deVideoProg").classList.remove("hidden"); $("deVideoMsg").textContent = text; if (p != null) $("deVideoBar").style.width = Math.round(p * 100) + "%"; };
+  $("deVideoUp").disabled = true;
+  try {
+    const base = `videos/${Date.now()}_${slug(f.name)}`;
+    // Zaten .ogv ise olduğu gibi yüklenir (önizleme resmi olmaz)
+    const { ogv, jpg } = /\.ogv$/i.test(f.name) ? { ogv: f, jpg: null } : await convertVideo(f, prog);
+    if (ogv.size > 50 * 1048576) throw new Error(`Video çok büyük (${fmtMB(ogv.size)}). Daha kısa bir video dene.`);
+    prog(`Yükleniyor… (${fmtMB(ogv.size)})`, 0.92);
+    check(await sb.storage.from(BUCKET).upload(base + ".ogv", ogv, { contentType: "video/ogg", cacheControl: "31536000" }));
+    if (jpg) await sb.storage.from(BUCKET).upload(base + ".jpg", jpg, { contentType: "image/jpeg", cacheControl: "31536000" });
+    prog(`Tamam: ${fmtMB(ogv.size)}`, 1);
+    $("deVideoFile").value = "";
+    if (ogv.size > 15 * 1048576) say(`Uyarı: video ${fmtMB(ogv.size)}; indirme kotası için daha kısa video önerilir.`, true);
+    if (confirm("Video yüklendi. Hemen oyunda kullanılsın mı?")) await deSave({ video_url: pubUrl(base + ".ogv") }, "Video yüklendi ve seçildi.");
+    else await deListVideos();
+  } catch (e) {
+    prog("Hata: " + (e.message || e), null);
+    say("Video yüklenemedi: " + (e.message || e), true);
+  } finally { $("deVideoUp").disabled = false; }
+};
 
 function refreshCurrent() {
   const tab = document.querySelector("#tabs button.on")?.dataset.tab || "dash";
