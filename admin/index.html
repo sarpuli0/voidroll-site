@@ -49,7 +49,9 @@
   .msg { min-height: 22px; color: var(--gold); }
   .err { color: var(--red); }
   #login { max-width: 380px; margin: 60px auto; }
-  #login input { width: 100%; margin-bottom: 10px; }
+  #login input, #recover input { width: 100%; margin-bottom: 10px; }
+  #recover { max-width: 380px; margin: 60px auto; }
+  .linkbtn { border: none; padding: 4px 0; color: var(--dim); text-decoration: underline; background: none; }
   .hidden { display: none !important; }
   input[type=color] { width: 46px; height: 36px; padding: 2px; vertical-align: middle; cursor: pointer; }
   input[type=range] { padding: 0; accent-color: var(--pink); }
@@ -88,6 +90,17 @@
     <input id="password" type="password" placeholder="Şifre" autocomplete="current-password">
     <button id="loginBtn" class="ok" style="width:100%">Giriş yap</button>
     <p class="msg" id="loginMsg"></p>
+    <button id="forgotBtn" class="linkbtn small">Şifremi unuttum</button>
+  </section>
+
+  <!-- Şifre sıfırlama: e-postadaki bağlantıyla gelinince açılır -->
+  <section id="recover" class="card hidden">
+    <h2 style="margin-top:0">Yeni şifre belirle</h2>
+    <p class="dim">En az 8 karakter. Bu şifreyle panele girersin.</p>
+    <input id="newPass" type="password" placeholder="Yeni şifre" autocomplete="new-password">
+    <input id="newPass2" type="password" placeholder="Yeni şifre (tekrar)" autocomplete="new-password">
+    <button id="setPassBtn" class="ok" style="width:100%">Şifreyi kaydet ve gir</button>
+    <p class="msg" id="recoverMsg"></p>
   </section>
 
   <!-- Panel -->
@@ -329,7 +342,37 @@ function say(text, isErr = false) { const m = $("msg"); m.textContent = text; m.
 function check(res) { if (res.error) { say("Hata: " + res.error.message, true); throw res.error; } return res.data; }
 
 // ---- giriş / oturum
+// ---- şifre sıfırlama (e-postadaki bağlantı bu sayfaya #...type=recovery ile döner)
+const RECOVERING = /type=recovery/.test(location.hash);
+function showRecover() {
+  $("login").classList.add("hidden");
+  $("app").classList.add("hidden");
+  $("recover").classList.remove("hidden");
+}
+sb.auth.onAuthStateChange((ev) => { if (ev === "PASSWORD_RECOVERY") showRecover(); });
+$("forgotBtn").onclick = async () => {
+  const email = $("email").value.trim();
+  if (!email) { $("loginMsg").textContent = "Önce yukarıya e-posta adresini yaz."; return; }
+  $("loginMsg").textContent = "…";
+  const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+  $("loginMsg").textContent = error ? "Gönderilemedi: " + error.message
+    : "Sıfırlama bağlantısı " + email + " adresine gönderildi. E-postadaki bağlantıya tıkla (spam klasörüne de bak).";
+};
+$("setPassBtn").onclick = async () => {
+  const a = $("newPass").value, b = $("newPass2").value;
+  if (a.length < 8) { $("recoverMsg").textContent = "Şifre en az 8 karakter olmalı."; return; }
+  if (a !== b) { $("recoverMsg").textContent = "İki şifre aynı değil."; return; }
+  $("recoverMsg").textContent = "…";
+  const { data, error } = await sb.auth.updateUser({ password: a });
+  $("newPass").value = ""; $("newPass2").value = "";
+  if (error) { $("recoverMsg").textContent = "Kaydedilemedi: " + error.message + " (bağlantının süresi dolmuş olabilir, yeniden 'Şifremi unuttum' de)"; return; }
+  history.replaceState(null, "", location.pathname);
+  $("recover").classList.add("hidden");
+  await enter(data.user);
+};
+
 async function start() {
+  if (RECOVERING) { showRecover(); return; }
   const { data: { session } } = await sb.auth.getSession();
   if (session) await enter(session.user);
 }
