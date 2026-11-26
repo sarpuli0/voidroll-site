@@ -59,6 +59,14 @@
   #modal .card { width: 100%; max-width: 460px; margin: 0; }
   #modal label { display: block; margin: 10px 0 4px; color: var(--dim); font-size: 13px; }
   #modal input, #modal select, #modal textarea { width: 100%; }
+  .fb { border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-bottom: 12px; background: var(--card); }
+  .fb.new { border-color: var(--gold); box-shadow: 0 0 10px #ffcc4033; }
+  .fb .msgtext { white-space: pre-wrap; margin: 10px 0; font-size: 15px; }
+  .fb img, .fb video { max-width: 260px; max-height: 360px; border-radius: 10px; border: 1px solid var(--line); display: block; margin-top: 8px; }
+  .tag.cat-bug { color: var(--red); border-color: var(--red); }
+  .tag.cat-feedback { color: var(--cyan); border-color: var(--cyan); }
+  .tag.cat-suggestion { color: var(--green); border-color: var(--green); }
+  .tag.gold { color: var(--gold); border-color: var(--gold); }
   .media { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
   .media .item { border: 1px solid var(--line); border-radius: 12px; padding: 8px; background: #0f0520; }
   .media .item.on { border-color: var(--green); box-shadow: 0 0 12px #59ff9955; }
@@ -113,6 +121,7 @@
       <button data-tab="msgs">Mesajlar</button>
       <button data-tab="gifts">Hediye Top</button>
       <button data-tab="dontenter">Sakın Girme!</button>
+      <button data-tab="feedback">Bildirimler <span id="fbBadge" class="tag ban hidden"></span></button>
       <button data-tab="news">Duyurular</button>
       <button data-tab="words">Yasak kelimeler</button>
     </nav>
@@ -282,6 +291,16 @@
       </div>
     </div>
 
+    <div data-view="feedback" class="hidden">
+      <div class="card row">
+        <select id="fbStatus"><option value="open">Yeni + okundu</option><option value="new">Sadece yeni</option><option value="resolved">Çözülenler</option><option value="all">Tümü</option></select>
+        <select id="fbCat"><option value="">Tüm türler</option><option value="bug">Hata</option><option value="feedback">Görüş</option><option value="suggestion">Öneri</option></select>
+        <button id="fbLoad">Yenile</button>
+        <span class="dim" style="font-size:13px">Oyuncular oyunda Ayarlar → BİLDİR'den gönderir. Ekler gizli depodadır; bağlantı 1 saat geçerlidir.</span>
+      </div>
+      <div id="fbList"></div>
+    </div>
+
     <div data-view="news" class="hidden">
       <div class="card">
         <h3 style="margin-top:0" id="nFormTitle">Yeni duyuru</h3>
@@ -405,19 +424,24 @@ function show(tab, keepMsg = false) {
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll("[data-view]").forEach((v) => v.classList.toggle("hidden", v.dataset.view !== tab));
   if (!keepMsg) say("");
-  ({ dash: loadStats, players: loadPlayers, board: loadBoard, reports: loadReports, msgs: loadMsgs, gifts: loadGifts, dontenter: loadDontEnter, news: loadNews, words: loadWords })[tab]();
+  ({ dash: loadStats, players: loadPlayers, board: loadBoard, reports: loadReports, msgs: loadMsgs, gifts: loadGifts, dontenter: loadDontEnter, feedback: loadFeedback, news: loadNews, words: loadWords })[tab]();
 }
 
 // ---- özet
 async function loadStats() {
   const s = check(await sb.rpc("admin_stats"));
   const items = [["Toplam oyuncu", s.players], ["Son 7 günde aktif", s.active_7d], ["Banlı", s.banned], ["Kayıtlı skor", s.scores], ["Açık şikâyet", s.open_reports], ["Gönderilen mesaj", s.messages ?? 0]];
+  const fb = await sb.from("feedback").select("id", { count: "exact", head: true }).eq("status", "new");
+  if (!fb.error) items.push(["Yeni bildirim", fb.count ?? 0]);
+  const af = await sb.from("players").select("id", { count: "exact", head: true }).eq("ads_free", true);
+  if (!af.error) items.push(["Reklamsız oyuncu", af.count ?? 0]);
   $("stats").replaceChildren(...items.map(([k, v]) => el("div", { class: "stat" }, el("b", { textContent: fmtNum(v) }), el("span", { textContent: k }))));
+  updateFbBadge();
 }
 
 // ---- oyuncular (listele / ara / düzenle / engelle / sil)
 async function loadPlayers() {
-  let q = sb.from("players").select("id,public_id,nickname,platform,banned,banned_until,ban_reason,created_at,last_seen,scores(mode,score)", { count: "exact" })
+  let q = sb.from("players").select("id,public_id,nickname,platform,banned,banned_until,ban_reason,ads_free,created_at,last_seen,scores(mode,score)", { count: "exact" })
     .order("last_seen", { ascending: false }).range(pPage * PAGE, pPage * PAGE + PAGE - 1);
   const term = $("pq").value.trim();
   if (term) {
@@ -438,8 +462,9 @@ async function loadPlayers() {
     el("td", { class: "wrap dim", textContent: (p.scores || []).map((s) => `${MODES[s.mode] || s.mode}: ${fmtNum(s.score)}`).join(" · ") || "—" }),
     el("td", { class: "dim", textContent: fmtDate(p.last_seen) }),
     el("td", { class: "dim", textContent: fmtDate(p.created_at) }),
-    el("td", { class: "wrap" }, banTag(p)),
+    el("td", { class: "wrap" }, banTag(p), p.ads_free ? el("div", {}, el("span", { class: "tag gold", textContent: "reklamsız", style: "margin-top:4px" })) : ""),
     el("td", {}, el("div", { class: "row" },
+      btn(p.ads_free ? "Reklamları aç" : "Reklamsız yap", () => toggleAdsFree(p), p.ads_free ? "small" : "small ok"),
       btn("İsim", () => renamePlayer(p)),
       btn("Skorlar", () => scoresDialog(p)),
       btn("Hediye", () => { show("gifts"); $("gTo").value = p.public_id || ""; }),
@@ -454,6 +479,16 @@ $("pq").addEventListener("keydown", (e) => { if (e.key === "Enter") $("pSearch")
 $("pBanned").onchange = () => { pPage = 0; loadPlayers(); };
 $("pPrev").onclick = () => { pPage = Math.max(0, pPage - 1); loadPlayers(); };
 $("pNext").onclick = () => { pPage++; loadPlayers(); };
+
+// ---- panelden reklamsızlık: oyuncu oyunu bir sonraki açışında reklam görmez (satın almadan bağımsız)
+async function toggleAdsFree(p) {
+  const on = !p.ads_free;
+  if (!confirm(on ? `"${p.nickname}" için oyundaki TÜM reklamlar kapatılsın mı?\n(Geçiş reklamı çıkmaz, "devam et" reklamsız olur. Oyunu bir sonraki açışında geçerli olur.)`
+                  : `"${p.nickname}" için reklamlar tekrar açılsın mı?\n("Reklamları Kaldır"ı satın aldıysa onun için reklam yine çıkmaz.)`)) return;
+  check(await sb.from("players").update({ ads_free: on }).eq("id", p.id));
+  say(on ? `"${p.nickname}" artık reklamsız.` : `"${p.nickname}" için reklamlar açıldı.`);
+  refreshCurrent();
+}
 
 async function renamePlayer(p) {
   const n = prompt(`"${p.nickname}" için yeni isim (3–16 karakter):`, p.nickname);
@@ -987,6 +1022,73 @@ $("deVideoUp").onclick = async () => {
     say("Video yüklenemedi: " + (e.message || e), true);
   } finally { $("deVideoUp").disabled = false; }
 };
+
+// ---- bildirimler (oyun içi Ayarlar → BİLDİR)
+const FB_CAT = { bug: "Hata", feedback: "Görüş", suggestion: "Öneri" };
+const FB_STATUS = { new: "yeni", read: "okundu", resolved: "çözüldü" };
+async function updateFbBadge() {
+  const r = await sb.from("feedback").select("id", { count: "exact", head: true }).eq("status", "new");
+  const n = r.error ? 0 : (r.count || 0);
+  $("fbBadge").textContent = n; $("fbBadge").classList.toggle("hidden", n === 0);
+}
+async function loadFeedback() {
+  let q = sb.from("feedback").select("id,category,message,attachment_path,app_version,platform,device,status,admin_note,created_at,player_id,player:players(nickname,public_id)")
+    .order("created_at", { ascending: false }).limit(200);
+  const st = $("fbStatus").value;
+  if (st === "open") q = q.in("status", ["new", "read"]);
+  else if (st !== "all") q = q.eq("status", st);
+  if ($("fbCat").value) q = q.eq("category", $("fbCat").value);
+  const res = await q;
+  if (res.error) {
+    $("fbList").replaceChildren(el("div", { class: "card err", textContent: "Bildirimler için 007_ads_free_feedback.sql dosyasını Supabase'de çalıştır. (" + res.error.message + ")" }));
+    return;
+  }
+  const rows = res.data;
+  const cards = [];
+  for (const f of rows) {
+    const att = el("div");
+    if (f.attachment_path) {
+      const link = btn("Eki aç", async () => {
+        const { data, error } = await sb.storage.from("feedback").createSignedUrl(f.attachment_path, 3600);
+        if (error) return say("Ek açılamadı: " + error.message, true);
+        const isVideo = /\.(mp4|mov)$/i.test(f.attachment_path);
+        att.replaceChildren(isVideo ? el("video", { src: data.signedUrl, controls: true }) : el("a", { href: data.signedUrl, target: "_blank", rel: "noopener" }, el("img", { src: data.signedUrl, alt: "ek" })));
+      });
+      att.append(el("span", { class: "dim", textContent: "📎 " + f.attachment_path.split("/").pop() + " " }), link);
+    }
+    const setStatus = async (status) => { check(await sb.from("feedback").update({ status }).eq("id", f.id)); loadFeedback(); updateFbBadge(); };
+    cards.push(el("div", { class: "fb" + (f.status === "new" ? " new" : "") },
+      el("div", { class: "row" },
+        el("span", { class: "tag cat-" + f.category, textContent: FB_CAT[f.category] || f.category }),
+        el("span", { class: "tag " + (f.status === "new" ? "gold" : f.status === "resolved" ? "on" : "off"), textContent: FB_STATUS[f.status] || f.status }),
+        el("b", { textContent: f.player ? f.player.nickname : "(silinmiş oyuncu)" }),
+        el("code", { textContent: f.player?.public_id || "", style: "color:var(--cyan);font-size:12px" }),
+        el("span", { class: "grow" }),
+        el("span", { class: "dim", style: "font-size:13px", textContent: `${fmtDate(f.created_at)} · v${f.app_version || "?"} · ${f.platform || "?"} · ${f.device || "?"}` })),
+      el("div", { class: "msgtext", textContent: f.message }),
+      att,
+      f.admin_note ? el("div", { class: "dim", style: "font-size:13px;margin-top:6px", textContent: "Not: " + f.admin_note }) : "",
+      el("div", { class: "row", style: "margin-top:10px" },
+        f.status !== "read" && f.status !== "resolved" ? btn("Okundu", () => setStatus("read")) : "",
+        f.status !== "resolved" ? btn("Çözüldü", () => setStatus("resolved"), "small ok") : btn("Yeniden aç", () => setStatus("read")),
+        btn("Not", async () => {
+          const n = prompt("Bu bildirim için not (yalnızca panelde görünür):", f.admin_note || "");
+          if (n === null) return;
+          check(await sb.from("feedback").update({ admin_note: n.trim() }).eq("id", f.id)); loadFeedback();
+        }),
+        f.player_id ? btn("Oyuncuya yanıt", () => messageDialog({ id: f.player_id, nickname: f.player?.nickname || "oyuncu" })) : "",
+        btn("Sil", async () => {
+          if (!confirm("Bildirim (ve eki) kalıcı silinsin mi?")) return;
+          if (f.attachment_path) await sb.storage.from("feedback").remove([f.attachment_path]);
+          check(await sb.from("feedback").delete().eq("id", f.id)); loadFeedback(); updateFbBadge();
+        }, "small danger"))));
+  }
+  $("fbList").replaceChildren(...(cards.length ? cards : [el("div", { class: "card dim", textContent: "Bu filtrede bildirim yok." })]));
+  updateFbBadge();
+}
+$("fbLoad").onclick = loadFeedback;
+$("fbStatus").onchange = loadFeedback;
+$("fbCat").onchange = loadFeedback;
 
 function refreshCurrent() {
   const tab = document.querySelector("#tabs button.on")?.dataset.tab || "dash";
