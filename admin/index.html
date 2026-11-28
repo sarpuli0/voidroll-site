@@ -121,6 +121,7 @@
       <button data-tab="msgs">Mesajlar</button>
       <button data-tab="gifts">Hediye Top</button>
       <button data-tab="dontenter">Sakın Girme!</button>
+      <button data-tab="speeds">Mod hızları</button>
       <button data-tab="feedback">Bildirimler <span id="fbBadge" class="tag ban hidden"></span></button>
       <button data-tab="news">Duyurular</button>
       <button data-tab="words">Yasak kelimeler</button>
@@ -218,6 +219,19 @@
               <option value="6">Çatlak (lav/kristal)</option><option value="7">Galaksi yıldızları</option>
             </select>
             <div id="gSliders"></div>
+            <label class="dim" style="display:block;margin-top:10px">Top boyutu: <b id="gSizeVal">1.00×</b> <span style="font-size:12px">(0.70 küçük · 1.30 büyük; büyük top engellere daha kolay çarpar)</span>
+              <input type="range" id="gSize" min="0.7" max="1.3" step="0.05" value="1" style="width:100%"></label>
+            <div style="border:1px solid var(--line);border-radius:12px;padding:10px;margin-top:10px">
+              <b>Topun üstüne resim (isteğe bağlı)</b>
+              <div class="dim" style="font-size:12px;margin:4px 0 8px">PNG / JPG / WEBP. Resim kare kırpılıp topun yüzüne daire olarak oturtulur; aşağıdan yakınlaştırıp kaydırarak istediğin kısmı ortala. Oyunda ışık ve parlama resmin üstüne de düşer.</div>
+              <div class="row"><input type="file" id="gImgFile" accept="image/png,image/jpeg,image/webp" class="grow"><button id="gImgClear" class="small danger hidden">Resmi kaldır</button></div>
+              <div id="gImgControls" class="hidden">
+                <label class="dim" style="display:block;margin-top:6px">Yakınlaştır <input type="range" id="gImgZoom" min="1" max="3" step="0.02" value="1" style="width:100%"></label>
+                <label class="dim" style="display:block">Sağa / sola <input type="range" id="gImgX" min="-1" max="1" step="0.01" value="0" style="width:100%"></label>
+                <label class="dim" style="display:block">Yukarı / aşağı <input type="range" id="gImgY" min="-1" max="1" step="0.01" value="0" style="width:100%"></label>
+                <label class="dim" style="display:block">Topun yüzünü kaplama: <b id="gImgScaleVal">100%</b> <input type="range" id="gImgScale" min="0.4" max="1" step="0.05" value="1" style="width:100%"></label>
+              </div>
+            </div>
             <label class="dim">Oyuncuya not (hediye ekranında görünür)</label><input id="gNote" maxlength="120" placeholder="ör. Turnuva birincisine özel" style="width:100%">
             <div class="row" style="margin-top:10px"><span class="grow"></span><button id="gSend" class="ok">Hediye et</button></div>
           </div>
@@ -228,9 +242,20 @@
         </div>
       </div>
       <div class="card tablewrap"><table>
-        <thead><tr><th>Oyuncu</th><th>Top</th><th>Yazı</th><th>Not</th><th>Tarih</th><th>Durum</th><th></th></tr></thead>
+        <thead><tr><th>Oyuncu</th><th>Top</th><th>Yazı / resim</th><th>Not</th><th>Tarih</th><th>Durum</th><th></th></tr></thead>
         <tbody id="gList"></tbody>
       </table></div>
+    </div>
+
+    <div data-view="speeds" class="hidden">
+      <div class="card">
+        <h3 style="margin-top:0">Modlara göre başlangıç hızı</h3>
+        <p class="dim" style="margin-top:0">Her modun oyundaki kendi hızının üstüne ayar. <b>Hız çarpanı</b> tüm koşu boyunca hızı çarpar; <b>hızlı başlangıç</b> oyunu o kadar saniye ilerlemiş gibi daha hızlı başlatır (yavaş ısınma atlanır). Oyuncu oyunu açınca ya da MODLAR ekranına girince gelir. Not: hız değişince o modun skorları eskileriyle tam karşılaştırılabilir olmaz.</p>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Mod</th><th>Hız çarpanı</th><th>Hızlı başlangıç</th><th>Başlangıç hızı</th><th></th></tr></thead>
+          <tbody id="spList"></tbody>
+        </table></div>
+      </div>
     </div>
 
     <div data-view="dontenter" class="hidden">
@@ -424,7 +449,7 @@ function show(tab, keepMsg = false) {
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll("[data-view]").forEach((v) => v.classList.toggle("hidden", v.dataset.view !== tab));
   if (!keepMsg) say("");
-  ({ dash: loadStats, players: loadPlayers, board: loadBoard, reports: loadReports, msgs: loadMsgs, gifts: loadGifts, dontenter: loadDontEnter, feedback: loadFeedback, news: loadNews, words: loadWords })[tab]();
+  ({ dash: loadStats, players: loadPlayers, board: loadBoard, reports: loadReports, msgs: loadMsgs, gifts: loadGifts, dontenter: loadDontEnter, speeds: loadSpeeds, feedback: loadFeedback, news: loadNews, words: loadWords })[tab]();
 }
 
 // ---- özet
@@ -751,13 +776,43 @@ $("gSliders").replaceChildren(...G_SLIDERS.map(([k, t, mn, mx, st, v]) => el("la
 ["gBase", "gPat", "gRim", "gTextColor", "gTrail", "gPattern", "gText", "gName"].forEach((id) => $(id).addEventListener("input", drawGift));
 function giftDesign() {
   const d = { base: $("gBase").value, pattern_color: $("gPat").value, rim: $("gRim").value, text_color: $("gTextColor").value,
-    trail: $("gTrail").value, pattern: Number($("gPattern").value), text: $("gText").value.trim() };
+    trail: $("gTrail").value, pattern: Number($("gPattern").value), text: $("gText").value.trim(),
+    size: Number($("gSize").value) };
   for (const [k] of G_SLIDERS) d[k] = Number($("g_" + k).value);
+  if (gImg) d.image_scale = Number($("gImgScale").value);
   return d;
 }
+// ---- hediye top resmi: seç → kare kırp (yakınlaştır/kaydır) → 512 px JPEG olarak yükle
+let gImg = null;
+function gImgCrop(size) {
+  // Kaynak resimden, yakınlaştırma ve kaydırmaya göre kare bir bölge kesip size×size tuvale çizer
+  const zoom = Number($("gImgZoom").value), ox = Number($("gImgX").value), oy = Number($("gImgY").value);
+  const side = Math.min(gImg.width, gImg.height) / zoom;
+  const maxX = (gImg.width - side) / 2, maxY = (gImg.height - side) / 2;
+  const sx = maxX + ox * maxX, sy = maxY + oy * maxY;
+  const cv = document.createElement("canvas"); cv.width = cv.height = size;
+  cv.getContext("2d").drawImage(gImg, sx, sy, side, side, 0, 0, size, size);
+  return cv;
+}
+$("gImgFile").onchange = () => {
+  const f = $("gImgFile").files[0];
+  if (!f) return;
+  if (f.size > 15 * 1048576) { say("Resim çok büyük (15 MB üstü).", true); return; }
+  const im = new Image();
+  im.onload = () => { gImg = im; ["gImgZoom", "gImgX", "gImgY"].forEach((id) => $(id).value = id === "gImgZoom" ? 1 : 0);
+    $("gImgControls").classList.remove("hidden"); $("gImgClear").classList.remove("hidden"); drawGift(); };
+  im.onerror = () => say("Resim açılamadı.", true);
+  im.src = URL.createObjectURL(f);
+};
+$("gImgClear").onclick = () => { gImg = null; $("gImgFile").value = ""; $("gImgControls").classList.add("hidden"); $("gImgClear").classList.add("hidden"); drawGift(); };
+["gSize", "gImgZoom", "gImgX", "gImgY", "gImgScale"].forEach((id) => $(id).addEventListener("input", () => {
+  $("gSizeVal").textContent = Number($("gSize").value).toFixed(2) + "×";
+  $("gImgScaleVal").textContent = Math.round($("gImgScale").value * 100) + "%";
+  drawGift();
+}));
 let gT = 0;
 function drawGift() {
-  const d = giftDesign(), c = $("gPreview"), x = c.getContext("2d"), cx = 130, cy = 130, r = 78;
+  const d = giftDesign(), c = $("gPreview"), x = c.getContext("2d"), cx = 130, cy = 130, r = 78 * (d.size || 1);
   x.clearRect(0, 0, 260, 260);
   const hue = (hex, t) => d.prism > 0 ? `hsl(${(t * 60) % 360}, 90%, 60%)` : hex;
   const g = x.createRadialGradient(cx, cy, r * 0.8, cx, cy, r * (1.25 + d.glow * 0.15));
@@ -777,6 +832,15 @@ function drawGift() {
   if (d.shimmer > 0) { x.strokeStyle = `rgba(255,255,255,${0.35 * d.shimmer})`; x.lineWidth = 12; const s = ((gT * 40) % 260) - 130; x.beginPath(); x.moveTo(cx - r + s, cy + r); x.lineTo(cx + s, cy - r); x.stroke(); }
   x.restore();
   if (d.sparkle > 0) for (let i = 0; i < 4; i++) { const a = Math.max(0, Math.sin(gT * 3 + i * 1.7)) ** 6 * d.sparkle; if (a < 0.05) continue; const px = cx + Math.cos(i * 2.1) * 45, py = cy + Math.sin(i * 2.9) * 45; x.strokeStyle = `rgba(255,255,255,${a})`; x.lineWidth = 2; x.beginPath(); x.moveTo(px - 12 * a, py); x.lineTo(px + 12 * a, py); x.moveTo(px, py - 12 * a); x.lineTo(px, py + 12 * a); x.stroke(); }
+  if (gImg) {
+    // Oyundaki gibi: resim topun yüzüne daire olarak oturur
+    const ir = r * Number($("gImgScale").value);
+    x.save(); x.beginPath(); x.arc(cx, cy, ir, 0, 7); x.clip();
+    x.drawImage(gImgCrop(256), cx - ir, cy - ir, ir * 2, ir * 2);
+    const sh = x.createRadialGradient(cx - ir * 0.35, cy - ir * 0.4, ir * 0.1, cx, cy, ir);
+    sh.addColorStop(0, "rgba(255,255,255,.28)"); sh.addColorStop(0.6, "rgba(0,0,0,0)"); sh.addColorStop(1, "rgba(0,0,0,.35)");
+    x.fillStyle = sh; x.fillRect(cx - ir, cy - ir, ir * 2, ir * 2); x.restore();
+  }
   if (d.text) { const fs = Math.min(40, Math.max(14, 250 / d.text.length)); x.font = `bold ${fs}px sans-serif`; x.textAlign = "center"; x.textBaseline = "middle"; x.lineWidth = 5; x.strokeStyle = "rgba(0,0,0,.7)"; x.strokeText(d.text, cx, cy); x.fillStyle = d.text_color; x.fillText(d.text, cx, cy); }
   x.strokeStyle = d.rim; x.lineWidth = 3 + d.glow * (1 + 0.3 * d.pulse * Math.sin(gT * 5)); x.beginPath(); x.arc(cx, cy, r, 0, 7); x.stroke();
 }
@@ -790,7 +854,16 @@ $("gSend").onclick = async () => {
   const found = check(await sb.from("players").select("id,nickname,public_id").eq("public_id", to).limit(1));
   if (!found.length) return say(`${to} ID'li oyuncu bulunamadı.`, true);
   if (!confirm(`"${name}" topu ${found[0].nickname} (${to}) adlı oyuncuya hediye edilsin mi?`)) return;
-  check(await sb.from("custom_balls").insert({ player_id: found[0].id, name, design: giftDesign(), note: $("gNote").value.trim() }));
+  const design = giftDesign();
+  if (gImg) {
+    // Kare 512 px JPEG → herkese açık "gift-images" deposu (oyun indirip topa oturtur)
+    const blob = await new Promise((ok) => gImgCrop(512).toBlob(ok, "image/jpeg", 0.9));
+    const path = `${Date.now()}_${found[0].public_id || "gift"}.jpg`;
+    const up = await sb.storage.from("gift-images").upload(path, blob, { contentType: "image/jpeg", cacheControl: "31536000" });
+    if (up.error) return say("Resim yüklenemedi: " + up.error.message + " (008 SQL dosyası çalıştırıldı mı?)", true);
+    design.image = sb.storage.from("gift-images").getPublicUrl(path).data.publicUrl;
+  }
+  check(await sb.from("custom_balls").insert({ player_id: found[0].id, name, design, note: $("gNote").value.trim() }));
   say(`"${name}" topu ${found[0].nickname} adlı oyuncuya hediye edildi. Oyunu bir sonraki açışında görür.`);
   loadGifts();
 };
@@ -800,7 +873,8 @@ async function loadGifts() {
   $("gList").replaceChildren(...rows.map((g) => el("tr", {},
     el("td", {}, g.player ? `${g.player.nickname} ` : "?", el("code", { textContent: g.player?.public_id ?? "", style: "color:var(--dim);font-size:12px" })),
     el("td", {}, el("span", { style: `display:inline-block;width:14px;height:14px;border-radius:50%;vertical-align:middle;margin-right:6px;background:${g.design?.base};box-shadow:0 0 8px ${g.design?.rim}` }), g.name),
-    el("td", { textContent: g.design?.text || "—" }),
+    el("td", {}, g.design?.image ? el("img", { src: g.design.image, alt: "", style: "width:34px;height:34px;border-radius:50%;object-fit:cover;vertical-align:middle;margin-right:6px" }) : "",
+      (g.design?.text || (g.design?.image ? "" : "—")) + (g.design?.size && g.design.size !== 1 ? ` · ${Number(g.design.size).toFixed(2)}×` : "")),
     el("td", { class: "wrap dim", textContent: g.note || "—" }),
     el("td", { class: "dim", textContent: fmtDate(g.created_at) }),
     el("td", {}, el("span", { class: "tag " + (g.revoked ? "off" : "on"), textContent: g.revoked ? "geri alındı" : "oyuncuda" })),
@@ -1022,6 +1096,38 @@ $("deVideoUp").onclick = async () => {
     say("Video yüklenemedi: " + (e.message || e), true);
   } finally { $("deVideoUp").disabled = false; }
 };
+
+// ---- mod hızları: oyunun kendi değerleri (data/modes/*.tres) + panel ayarı
+// [hız çarpanı, zorluk avansı (sn), zaman ölçeği]; oyun: hız = (14 + 30·(1 − e^(−t/160))) · çarpan
+const MODE_BASE = { classic: [1, 0], illusion: [1, 0], blackout: [1.25, 0], nightmare: [1.2, 40], sleep: [0.75, 0], wake: [1.15, 20], dont_enter: [1.15, 25] };
+const MODE_ORDER = ["classic", "illusion", "blackout", "nightmare", "sleep", "wake", "dont_enter"];
+const MODE_NAME = { ...MODES, sleep: "Uyku" };
+const startSpeed = (mode, scale, add) => { const [m, h] = MODE_BASE[mode] || [1, 0]; return (14 + 30 * (1 - Math.exp(-(h + add) / 160))) * m * scale; };
+async function loadSpeeds() {
+  const res = await sb.from("modes").select("id,speed_scale,head_start_add");
+  if (res.error) { $("spList").replaceChildren(el("tr", {}, el("td", { colSpan: 5, class: "err", textContent: "Mod hızları için 008_mode_speed_gift_images.sql dosyasını Supabase'de çalıştır. (" + res.error.message + ")" }))); return; }
+  const byId = Object.fromEntries(res.data.map((r) => [r.id, r]));
+  const classic0 = startSpeed("classic", 1, 0);
+  $("spList").replaceChildren(...MODE_ORDER.filter((id) => byId[id]).map((id) => {
+    const r = byId[id];
+    const sc = el("input", { type: "range", min: 0.7, max: 1.5, step: 0.05, value: r.speed_scale ?? 1, style: "width:140px" });
+    const hs = el("input", { type: "range", min: 0, max: 60, step: 5, value: r.head_start_add ?? 0, style: "width:140px" });
+    const scV = el("b"), hsV = el("b"), out = el("span");
+    const upd = () => {
+      scV.textContent = " " + Number(sc.value).toFixed(2) + "×"; hsV.textContent = " +" + hs.value + " sn";
+      const v = startSpeed(id, Number(sc.value), Number(hs.value));
+      out.textContent = `${v.toFixed(1)} · Klasik'in %${Math.round(v / classic0 * 100)}'i`;
+    };
+    sc.oninput = upd; hs.oninput = upd; upd();
+    return el("tr", {},
+      el("td", { textContent: MODE_NAME[id] || id }),
+      el("td", {}, sc, scV), el("td", {}, hs, hsV),
+      el("td", { class: "dim" }, out),
+      el("td", {}, el("div", { class: "row" },
+        btn("Kaydet", async () => { check(await sb.from("modes").update({ speed_scale: Number(sc.value), head_start_add: Number(hs.value), updated_at: new Date().toISOString() }).eq("id", id)); say(`${MODE_NAME[id] || id} hızı kaydedildi.`); }, "small ok"),
+        btn("Sıfırla", async () => { check(await sb.from("modes").update({ speed_scale: 1, head_start_add: 0 }).eq("id", id)); loadSpeeds(); say(`${MODE_NAME[id] || id} varsayılan hıza döndü.`); }))));
+  }));
+}
 
 // ---- bildirimler (oyun içi Ayarlar → BİLDİR)
 const FB_CAT = { bug: "Hata", feedback: "Görüş", suggestion: "Öneri" };
