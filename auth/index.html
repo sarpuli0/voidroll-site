@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>VOIDROLL · Giriş</title>
+<style>
+  :root { --bg:#07020f; --card:#140629; --cyan:#3ef0ff; --pink:#ff3fb4; --green:#3dff7a; --text:#f2ecff; --dim:#a99cc8; --red:#ff5470; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:radial-gradient(circle at 50% 30%, #2a0b4d, var(--bg) 70%); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:24px; }
+  .card { width:100%; max-width:440px; background:var(--card); border:2px solid var(--cyan); border-radius:22px; padding:32px 26px; text-align:center; box-shadow:0 0 40px rgba(62,240,255,.25); }
+  h1 { margin:0 0 6px; font-size:34px; letter-spacing:2px; color:var(--cyan); text-shadow:0 0 18px rgba(62,240,255,.6); }
+  h2 { margin:0 0 22px; font-size:15px; font-weight:600; color:var(--dim); letter-spacing:3px; }
+  p { font-size:17px; line-height:1.5; margin:14px 0; }
+  .ok { color:var(--green); font-weight:700; font-size:21px; }
+  .err { color:var(--red); font-weight:700; }
+  button { margin-top:16px; width:100%; padding:16px; font-size:18px; font-weight:700; border-radius:14px; border:2px solid var(--green); background:#0d2a1a; color:var(--text); cursor:pointer; }
+  button.apple { border-color:#fff; background:#000; }
+  .spin { width:44px; height:44px; margin:18px auto; border:4px solid rgba(62,240,255,.2); border-top-color:var(--cyan); border-radius:50%; animation:s 1s linear infinite; }
+  @keyframes s { to { transform:rotate(360deg); } }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>VOIDROLL</h1>
+  <h2>ONLINE</h2>
+  <div id="spin" class="spin"></div>
+  <p id="msg"></p>
+  <button id="btn" class="hidden"></button>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// Oyun bu sayfayı #t=<tek kullanımlık kod>&p=google|apple&lang=tr|en ile açar.
+// Sayfa Google / Apple ile giriş yaptırır, sonra kodu sunucuda bu hesaba bağlar (claim_login_ticket).
+// Oyun aynı kodu sorarak girişin tamamlandığını öğrenir; bu sayfadan oyuna hiçbir anahtar aktarılmaz.
+const SUPABASE_URL = "https://yrgrezgmupoqnocaomia.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_LsmuPSowNN1Tp3qAb6qUqw_nT2tdceU";
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { flowType: "pkce", detectSessionInUrl: true, persistSession: true, storageKey: "voidroll-auth" } });
+
+const hash = new URLSearchParams(location.hash.slice(1));
+if (hash.get("t")) {
+  sessionStorage.setItem("vr_ticket", hash.get("t"));
+  sessionStorage.setItem("vr_provider", hash.get("p") === "apple" ? "apple" : "google");
+  sessionStorage.setItem("vr_lang", hash.get("lang") === "en" ? "en" : "tr");
+  history.replaceState(null, "", location.pathname);
+}
+const ticket = sessionStorage.getItem("vr_ticket");
+const provider = sessionStorage.getItem("vr_provider") || "google";
+const lang = sessionStorage.getItem("vr_lang") || (navigator.language || "tr").slice(0, 2);
+const T = {
+  tr: { start: "Giriş sayfasına yönlendiriliyorsun…", linking: "Hesap bağlanıyor…", done: "Giriş tamam!", back: "Şimdi oyuna dönebilirsin. Oyun birkaç saniye içinde girişini algılar.",
+        noticket: "Bu sayfa oyunun içinden açılmalı. Oyunda ONLINE → Giriş yap'a dokun.", retry: "Tekrar dene", google: "Google ile giriş yap", apple: "Apple ile giriş yap",
+        errors: { expired: "Giriş süresi doldu. Oyunda tekrar Giriş yap'a dokun.", not_signed_in: "Giriş tamamlanmadı. Tekrar dene.",
+                  provider: "Bu giriş yöntemi desteklenmiyor.", generic: "Bir şeyler ters gitti. Tekrar dene." } },
+  en: { start: "Redirecting to sign-in…", linking: "Linking your account…", done: "Signed in!", back: "You can return to the game now. It will detect your sign-in in a few seconds.",
+        noticket: "Open this page from inside the game: ONLINE → Sign in.", retry: "Try again", google: "Sign in with Google", apple: "Sign in with Apple",
+        errors: { expired: "Sign-in expired. Tap Sign in again in the game.", not_signed_in: "Sign-in was not completed. Please try again.",
+                  provider: "This sign-in method is not supported.", generic: "Something went wrong. Please try again." } },
+}[lang === "en" ? "en" : "tr"];
+
+const $ = (id) => document.getElementById(id);
+function show(text, cls, spinning) {
+  $("msg").textContent = text; $("msg").className = cls || ""; $("spin").classList.toggle("hidden", !spinning);
+}
+function offerButton() {
+  const b = $("btn");
+  b.textContent = provider === "apple" ? T.apple : T.google;
+  b.className = provider === "apple" ? "apple" : "";
+  b.onclick = () => startOAuth();
+  b.classList.remove("hidden");
+}
+async function startOAuth() {
+  $("btn").classList.add("hidden");
+  show(T.start, "", true);
+  const { error } = await sb.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname } });
+  if (error) { show(T.errors.generic + " (" + error.message + ")", "err", false); offerButton(); }
+}
+async function main() {
+  if (!ticket) { show(T.noticket, "", false); return; }
+  const qs = new URLSearchParams(location.search);
+  if (qs.get("error_description")) { show(qs.get("error_description"), "err", false); offerButton(); return; }
+  // OAuth dönüşü: ?code=… supabase-js tarafından otomatik oturuma çevrilir
+  const { data } = await sb.auth.getSession();
+  const session = data.session;
+  if (!session || session.user.is_anonymous) { await startOAuth(); return; }
+  show(T.linking, "", true);
+  const { data: res, error } = await sb.rpc("claim_login_ticket", { p_nonce: ticket });
+  await sb.auth.signOut({ scope: "local" });
+  history.replaceState(null, "", location.pathname);
+  if (error || !res || res.ok === false) {
+    const code = (res && res.error) || (error && error.message) || "generic";
+    show(T.errors[code] || T.errors.generic, "err", false);
+    sessionStorage.removeItem("vr_ticket");
+    return;
+  }
+  sessionStorage.removeItem("vr_ticket");
+  show(T.done, "ok", false);
+  $("msg").insertAdjacentHTML("afterend", "<p>" + T.back + "</p>");
+}
+main();
+</script>
+</body>
+</html>
