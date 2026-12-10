@@ -80,6 +80,15 @@
   .music-row audio { height: 34px; max-width: 100%; }
   .bar { height: 8px; background: #2a1448; border-radius: 99px; overflow: hidden; margin-top: 8px; }
   .bar > div { height: 100%; width: 0; background: linear-gradient(90deg, var(--pink), var(--cyan)); transition: width .3s; }
+  .sus { background: #ff335512; }
+  .sus td:first-child { box-shadow: inset 3px 0 0 var(--red); }
+  .reason { display: inline-block; margin: 2px 4px 2px 0; padding: 1px 8px; border-radius: 999px; font-size: 12px; color: var(--red); border: 1px solid var(--red); white-space: normal; }
+  .ball { display: inline-block; width: 16px; height: 16px; border-radius: 50%; vertical-align: middle; margin-right: 6px; }
+  .designs { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+  .designs .d { border: 1px solid var(--line); border-radius: 12px; padding: 10px; background: #0f0520; text-align: center; }
+  .designs .d .orb { width: 64px; height: 64px; border-radius: 50%; margin: 4px auto 8px; background-size: cover; background-position: center; }
+  #modal .card.wide { max-width: 760px; max-height: 88vh; overflow: auto; }
+  #susBanner { border-color: var(--red); box-shadow: 0 0 14px #ff335533; }
   @media (max-width: 640px) { main { padding: 12px; } th, td { font-size: 13px; } }
 </style>
 </head>
@@ -116,6 +125,7 @@
     <nav id="tabs">
       <button data-tab="dash" class="on">Özet</button>
       <button data-tab="players">Oyuncular</button>
+      <button data-tab="tlog">Takas logları <span id="susBadge" class="tag ban hidden"></span></button>
       <button data-tab="board">Sıralama</button>
       <button data-tab="reports">Şikâyetler</button>
       <button data-tab="msgs">Mesajlar</button>
@@ -129,6 +139,7 @@
     <p class="msg" id="msg"></p>
 
     <div data-view="dash">
+      <div class="card hidden" id="susBanner"></div>
       <div class="card" id="reminders"></div>
       <div class="stats" id="stats"></div>
     </div>
@@ -196,6 +207,31 @@
       </table></div>
     </div>
 
+    <div data-view="tlog" class="hidden">
+      <div class="card">
+        <div class="row">
+          <select id="tlKind">
+            <option value="sus">Sadece şüpheliler (incelenmemiş)</option>
+            <option value="sus_all">Tüm şüpheliler</option>
+            <option value="">Hepsi</option>
+            <option value="trade_done">Tamamlanan takaslar</option>
+            <option value="trade_other">Yarım kalan takaslar (red / ayrıldı / süre / hata)</option>
+            <option value="gift">Oyuncular arası hediye</option>
+            <option value="admin">Panel işlemleri</option>
+          </select>
+          <input id="tlWho" placeholder="Oyuncu ID'si (VR-…) — boş: herkes" style="width:240px">
+          <button id="tlLoad">Yenile</button>
+          <span class="grow"></span>
+          <button id="tlAllOk" class="small ok">Görünenlerin hepsi incelendi</button>
+        </div>
+        <p class="dim" style="font-size:13px;margin:8px 0 0">Her takas odası, oyuncular arası hediye ve paneldeki envanter değişikliği burada kayıtlıdır. <b style="color:var(--red)">Şüpheli</b>: değerli top neredeyse karşılıksız el değiştirdi · aynı iki oyuncu 24 saatte 3+ takas · 1 saatte 10+ takas · 24 saatten yeni hesaba değerli top · takasın son anında top/coin eksik çıktı · 1 saatte 10+ hediye · coin tek seferde 300.000+ arttı · bir top tek seferde 25+ adet arttı.</p>
+      </div>
+      <div class="card tablewrap"><table>
+        <thead><tr><th>Tarih</th><th>Tür</th><th>Oyuncu</th><th>Karşı taraf</th><th>İçerik</th><th>Durum</th><th></th></tr></thead>
+        <tbody id="tlList"></tbody>
+      </table></div>
+    </div>
+
     <div data-view="gifts" class="hidden">
       <div class="card">
         <h3 style="margin-top:0">Özel top tasarla: hediye et ya da markete koy</h3>
@@ -250,6 +286,12 @@
             <div class="dim" style="font-size:12px">önizleme (oyunda ışıklar hareketli)</div>
           </div>
         </div>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">Oluşturduğum toplar</h3>
+        <p class="dim" style="margin-top:0">Panelde tasarladığın her top (hediye ettiğin ve markete koyduğun) burada bir kez görünür. <b>Gönder</b> ile istediğin oyuncuya tekrar verebilirsin: markete konan top, hesabı bağlı oyuncunun envanterine takas edilebilir top olarak eklenir; diğerleri aynı görünüşte hediye top olarak gider.</p>
+        <div class="row" style="margin-bottom:10px"><input id="dq" class="grow" placeholder="Topun adına göre ara…"></div>
+        <div class="designs" id="dList"></div>
       </div>
       <div class="card tablewrap">
         <h3 style="margin-top:0">Marketteki özel toplar</h3>
@@ -468,7 +510,7 @@ function show(tab, keepMsg = false) {
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll("[data-view]").forEach((v) => v.classList.toggle("hidden", v.dataset.view !== tab));
   if (!keepMsg) say("");
-  ({ dash: loadStats, players: loadPlayers, board: loadBoard, reports: loadReports, msgs: loadMsgs, gifts: loadGifts, dontenter: loadDontEnter, speeds: loadSpeeds, feedback: loadFeedback, news: loadNews, words: loadWords })[tab]();
+  ({ dash: loadStats, players: loadPlayers, tlog: loadTradeLog, board: loadBoard, reports: loadReports, msgs: loadMsgs, gifts: loadGifts, dontenter: loadDontEnter, speeds: loadSpeeds, feedback: loadFeedback, news: loadNews, words: loadWords })[tab]();
 }
 
 // ---- özet
@@ -481,6 +523,7 @@ async function loadStats() {
   if (!af.error) items.push(["Reklamsız oyuncu", af.count ?? 0]);
   $("stats").replaceChildren(...items.map(([k, v]) => el("div", { class: "stat" }, el("b", { textContent: fmtNum(v) }), el("span", { textContent: k }))));
   updateFbBadge();
+  updateSusBadge();
 }
 
 // ---- oyuncular (listele / ara / düzenle / engelle / sil)
@@ -511,6 +554,8 @@ async function loadPlayers() {
       btn(p.ads_free ? "Reklamları aç" : "Reklamsız yap", () => toggleAdsFree(p), p.ads_free ? "small" : "small ok"),
       btn("İsim", () => renamePlayer(p)),
       btn("Skorlar", () => scoresDialog(p)),
+      btn("Envanter", () => inventoryDialog(p)),
+      btn("Loglar", () => { show("tlog"); $("tlKind").value = ""; $("tlWho").value = p.public_id || ""; loadTradeLog(); }),
       btn("Hediye", () => { show("gifts"); $("gTo").value = p.public_id || ""; }),
       btn("Moda erişim", () => { show("dontenter"); $("deAccTo").value = p.public_id || ""; }),
       btn("Mesaj", () => messageDialog(p)),
@@ -938,6 +983,7 @@ $("gSend").onclick = async () => {
 async function loadGifts() {
   drawGift();
   loadShopBalls();
+  loadDesigns();
   const rows = check(await sb.from("custom_balls").select("id,name,design,note,revoked,created_at,player:players(nickname,public_id)").order("created_at", { ascending: false }).limit(200));
   $("gList").replaceChildren(...rows.map((g) => el("tr", {},
     el("td", {}, g.player ? `${g.player.nickname} ` : "?", el("code", { textContent: g.player?.public_id ?? "", style: "color:var(--dim);font-size:12px" })),
@@ -1264,6 +1310,200 @@ async function loadFeedback() {
 $("fbLoad").onclick = loadFeedback;
 $("fbStatus").onchange = loadFeedback;
 $("fbCat").onchange = loadFeedback;
+
+// ---- TAKAS LOGLARI + şüpheli durumlar (012_trade_admin.sql)
+const TL_KIND = { trade_done: "Takas ✓", trade_rejected: "Takas · satıcı reddetti", trade_left: "Takas · alıcı ayrıldı",
+  trade_expired: "Takas · süre doldu", trade_failed: "Takas · hata", gift: "Hediye", admin_item: "Panel · top adedi",
+  admin_coins: "Panel · coin", admin_ball: "Panel · top gönderildi", coin_jump: "Coin artışı", item_jump: "Top artışı" };
+const itemName = (id) => id ? String(id).replace(/^shop_/, "özel market topu #").replace(/^gift_/, "hediye top #").replace(/_/g, " ") : "—";
+const who = (p) => p ? el("span", {}, p.nickname + " ", el("code", { textContent: p.public_id || "", style: "color:var(--dim);font-size:12px" })) : el("span", { class: "dim", textContent: "—" });
+async function updateSusBadge() {
+  const r = await sb.from("trade_log").select("id", { count: "exact", head: true }).eq("suspicious", true).eq("reviewed", false);
+  const n = r.error ? 0 : (r.count || 0);
+  $("susBadge").textContent = n; $("susBadge").classList.toggle("hidden", n === 0);
+  const b = $("susBanner");
+  b.classList.toggle("hidden", n === 0);
+  if (n) b.replaceChildren(el("b", { textContent: `⚠ Takas pazarında ${n} şüpheli durum incelenmeyi bekliyor`, style: "color:var(--red)" }), " ",
+    btn("Takas loglarını aç", () => { show("tlog"); }, "small danger"));
+}
+setInterval(() => { if (!$("app").classList.contains("hidden")) updateSusBadge(); }, 60000);
+let tlRows = [];
+async function loadTradeLog() {
+  let q = sb.from("trade_log").select("*, p:players!trade_log_player_fkey(nickname,public_id), q:players!trade_log_partner_fkey(nickname,public_id)")
+    .order("created_at", { ascending: false }).limit(300);
+  const k = $("tlKind").value;
+  if (k === "sus") q = q.eq("suspicious", true).eq("reviewed", false);
+  else if (k === "sus_all") q = q.eq("suspicious", true);
+  else if (k === "trade_other") q = q.in("kind", ["trade_rejected", "trade_left", "trade_expired", "trade_failed"]);
+  else if (k === "admin") q = q.like("kind", "admin_%");
+  else if (k) q = q.eq("kind", k);
+  const pid = $("tlWho").value.trim().toUpperCase();
+  if (pid) {
+    const f = check(await sb.from("players").select("id").eq("public_id", pid).limit(1));
+    if (!f.length) return say(`${pid} ID'li oyuncu bulunamadı.`, true);
+    q = q.or(`player.eq.${f[0].id},partner.eq.${f[0].id}`);
+  }
+  const res = await q;
+  if (res.error) { $("tlList").replaceChildren(el("tr", {}, el("td", { colSpan: 7, class: "err", textContent: "Takas logları için 012_trade_admin.sql dosyasını Supabase'de çalıştır. (" + res.error.message + ")" }))); return; }
+  tlRows = res.data;
+  $("tlList").replaceChildren(...tlRows.map((r) => {
+    const parts = [];
+    if (r.skin_id && r.kind.startsWith("trade_")) parts.push(el("div", {}, el("span", { class: "dim", textContent: "İlan: " }), itemName(r.skin_id)));
+    else if (r.skin_id) parts.push(el("div", {}, itemName(r.skin_id)));
+    const its = r.items || [];
+    if (r.kind.startsWith("trade_") && its.length) parts.push(el("div", {}, el("span", { class: "dim", textContent: "Teklif: " }), its.map((x) => `${itemName(x.id)} ×${x.n}`).join(", ")));
+    if (r.kind === "gift" && its.length) parts.push(el("div", { class: "dim", textContent: `×${Math.abs(its[0].n)}` }));
+    if (r.coins) parts.push(el("div", {}, el("span", { class: "dim", textContent: "Coin: " }), (r.kind.startsWith("trade_") ? "" : (r.coins > 0 ? "+" : "")) + fmtNum(r.coins)));
+    if (r.detail) parts.push(el("div", { class: "dim", textContent: r.detail, style: "font-size:12px" }));
+    const status = r.suspicious ? el("div", {}, ...(r.reasons || []).map((t) => el("span", { class: "reason", textContent: t })),
+      r.reviewed ? el("div", {}, el("span", { class: "tag on", textContent: "incelendi" })) : "") : el("span", { class: "dim", textContent: "normal" });
+    return el("tr", { class: r.suspicious && !r.reviewed ? "sus" : "" },
+      el("td", { class: "dim", textContent: fmtDate(r.created_at) }),
+      el("td", { textContent: TL_KIND[r.kind] || r.kind }),
+      el("td", {}, who(r.p)), el("td", {}, who(r.q)),
+      el("td", { class: "wrap" }, ...parts),
+      el("td", { class: "wrap" }, status),
+      el("td", {}, el("div", { class: "row" },
+        r.suspicious ? btn(r.reviewed ? "Geri al" : "İncelendi", async () => { check(await sb.from("trade_log").update({ reviewed: !r.reviewed }).eq("id", r.id)); loadTradeLog(); updateSusBadge(); }, r.reviewed ? "small" : "small ok") : "",
+        r.player ? btn("Envanter", () => inventoryDialog({ id: r.player, nickname: r.p?.nickname || "?", public_id: r.p?.public_id })) : "")));
+  }));
+  if (!tlRows.length) $("tlList").replaceChildren(el("tr", {}, el("td", { colSpan: 7, class: "dim", textContent: k === "sus" ? "İncelenmeyi bekleyen şüpheli durum yok. 👍" : "Kayıt yok." })));
+  updateSusBadge();
+}
+$("tlLoad").onclick = loadTradeLog;
+$("tlKind").onchange = loadTradeLog;
+$("tlWho").addEventListener("keydown", (e) => { if (e.key === "Enter") loadTradeLog(); });
+$("tlAllOk").onclick = async () => {
+  const ids = tlRows.filter((r) => r.suspicious && !r.reviewed).map((r) => r.id);
+  if (!ids.length) return say("Görünenler arasında incelenmemiş şüpheli yok.");
+  if (!confirm(`${ids.length} şüpheli kayıt "incelendi" olarak işaretlensin mi?`)) return;
+  check(await sb.from("trade_log").update({ reviewed: true }).in("id", ids));
+  loadTradeLog();
+};
+
+// ---- OYUNCU ENVANTERİ: top adetleri, coin, hediye topları (yalnızca hesabı bağlı oyuncularda sunucuda tutulur)
+async function inventoryDialog(p) {
+  const res = await sb.rpc("admin_player_inventory", { p_player: p.id });
+  if (res.error) return say("Envanter açılamadı: " + res.error.message + " (012_trade_admin.sql çalıştırıldı mı?)", true);
+  const inv = res.data;
+  const box = el("div", { id: "modal" });
+  const close = () => box.remove();
+  const reload = () => { close(); inventoryDialog(p); };
+  const reason = el("input", { placeholder: "Sebep / not (logda görünür, isteğe bağlı)", maxLength: 80, style: "width:100%" });
+  const rows = inv.items.map((it) => {
+    const n = el("input", { type: "number", min: 0, max: 999, value: it.count, style: "width:90px" });
+    return el("tr", {},
+      el("td", {}, it.name ? `${it.name} ` : "", el("code", { textContent: it.id, style: "color:var(--dim);font-size:12px" })),
+      el("td", { class: "dim", textContent: RARITY_TR[it.rarity] ?? "—" }),
+      el("td", {}, n),
+      el("td", {}, el("div", { class: "row" },
+        btn("Kaydet", async () => { check(await sb.rpc("admin_set_item", { p_player: p.id, p_skin: it.id, p_count: Number(n.value), p_reason: reason.value.trim() })); say(`${it.id}: ${it.count} → ${n.value}`); reload(); }, "small ok"),
+        btn("Sil", async () => { if (!confirm(`"${it.name || it.id}" oyuncunun envanterinden tamamen kaldırılsın mı?`)) return; check(await sb.rpc("admin_set_item", { p_player: p.id, p_skin: it.id, p_count: 0, p_reason: reason.value.trim() })); reload(); }, "small danger"))));
+  });
+  const addSel = el("select", { style: "min-width:220px" }, ...inv.catalog.map((c) => el("option", { value: c.id, textContent: `${c.name ? c.name + " · " : ""}${c.id} (${RARITY_TR[c.rarity] ?? "?"})` })));
+  const addN = el("input", { type: "number", min: 1, max: 999, value: 1, style: "width:90px" });
+  const coins = el("input", { type: "number", min: 0, max: 1000000000, value: inv.coins, style: "width:160px" });
+  const gifts = inv.gifts.map((g) => el("tr", {},
+    el("td", {}, el("span", { class: "ball", style: `background:${g.design?.base};box-shadow:0 0 8px ${g.design?.rim}` }), g.name, " ", el("code", { textContent: "gift_" + g.id, style: "color:var(--dim);font-size:12px" })),
+    el("td", {}, el("span", { class: "tag " + (g.revoked ? "off" : "on"), textContent: g.revoked ? "geri alındı" : "oyuncuda" })),
+    el("td", {}, el("div", { class: "row" },
+      btn(g.revoked ? "Geri ver" : "Geri al", async () => { check(await sb.from("custom_balls").update({ revoked: !g.revoked }).eq("id", g.id)); reload(); }, "small"),
+      btn("Başkasına taşı", async () => {
+        const to = (prompt(`"${g.name}" hangi oyuncuya taşınsın? Oyuncu ID'si (VR-…):`) || "").trim().toUpperCase();
+        if (!to) return;
+        const f = check(await sb.from("players").select("id,nickname").eq("public_id", to).limit(1));
+        if (!f.length) return alert(`${to} bulunamadı.`);
+        if (!confirm(`"${g.name}" → ${f[0].nickname} (${to}) taşınsın mı?`)) return;
+        check(await sb.rpc("admin_move_gift", { p_gift: g.id, p_to: f[0].id })); reload();
+      })))));
+  box.append(el("div", { class: "card wide" },
+    el("h3", { style: "margin-top:0" }, `Envanter: ${p.nickname} `, el("code", { textContent: p.public_id || "", style: "color:var(--cyan)" })),
+    inv.linked ? el("p", { class: "dim", style: "margin-top:0;font-size:13px", textContent: `Hesap bağlı. Değişiklik oyuncunun cihazına bir sonraki eşitlemede (oyunu açınca / ONLINE ekranında) gelir. Son eşitleme: ${fmtDate(inv.synced_at)}` })
+      : el("p", { class: "err", style: "margin-top:0;font-size:13px", textContent: "Bu oyuncu Google / Apple hesabına bağlı değil: topları ve coinleri yalnızca kendi telefonunda. Buradan yalnızca hediye toplarını yönetebilirsin." }),
+    reason,
+    el("h4", { textContent: "Coin" }),
+    el("div", { class: "row" }, coins, btn("Coin'i ayarla", async () => {
+      if (!confirm(`Coin ${fmtNum(inv.coins)} → ${fmtNum(coins.value)} yapılsın mı?`)) return;
+      check(await sb.rpc("admin_set_coins", { p_player: p.id, p_coins: Number(coins.value), p_reason: reason.value.trim() })); reload();
+    }, "small ok")),
+    el("h4", { textContent: `Toplar (${inv.items.length})` }),
+    el("div", { class: "tablewrap" }, el("table", {}, el("thead", {}, el("tr", {}, ...["Top", "Nadirlik", "Adet", ""].map((t) => el("th", { textContent: t })))),
+      el("tbody", {}, ...(rows.length ? rows : [el("tr", {}, el("td", { colSpan: 4, class: "dim", textContent: "Sunucuda kayıtlı top yok." }))])))),
+    el("div", { class: "row", style: "margin-top:10px" }, el("span", { class: "dim", textContent: "Top ekle:" }), addSel, addN,
+      btn("Ekle", async () => {
+        const cur = inv.items.find((x) => x.id === addSel.value)?.count || 0;
+        check(await sb.rpc("admin_set_item", { p_player: p.id, p_skin: addSel.value, p_count: cur + Number(addN.value), p_reason: reason.value.trim() })); reload();
+      }, "small ok")),
+    el("h4", { textContent: `Hediye / özel toplar (${inv.gifts.length})` }),
+    el("div", { class: "tablewrap" }, el("table", {}, el("tbody", {}, ...(gifts.length ? gifts : [el("tr", {}, el("td", { class: "dim", textContent: "Yok." }))])))),
+    el("div", { class: "row", style: "margin-top:14px;justify-content:flex-end" },
+      btn("Bu oyuncunun logları", () => { close(); show("tlog"); $("tlKind").value = ""; $("tlWho").value = p.public_id || ""; loadTradeLog(); }, ""),
+      btn("Kapat", close, ""))));
+  box.addEventListener("click", (e) => { if (e.target === box) close(); });
+  document.body.append(box);
+}
+
+// ---- OLUŞTURDUĞUM TOPLAR: panelde tasarlanan her top bir kez; istenen oyuncuya yeniden gönderilir
+let designs = [];
+async function loadDesigns() {
+  const [g, s] = await Promise.all([
+    sb.from("custom_balls").select("id,name,design,created_at").order("created_at", { ascending: false }).limit(1000),
+    sb.from("shop_balls").select("id,name,design,created_at,active").order("created_at", { ascending: false }).limit(500)]);
+  const seen = new Map();
+  for (const b of (s.data || [])) seen.set("s" + b.id, { kind: "shop", id: b.id, name: b.name, design: b.design, created_at: b.created_at, sent: 0, active: b.active });
+  for (const b of (g.data || [])) {
+    const key = b.name + "|" + JSON.stringify(b.design || {});
+    const shop = [...seen.values()].find((x) => x.kind === "shop" && x.name + "|" + JSON.stringify(x.design || {}) === key);
+    if (shop) { shop.sent++; continue; }
+    if (seen.has(key)) { seen.get(key).sent++; continue; }
+    seen.set(key, { kind: "gift", id: b.id, name: b.name, design: b.design, created_at: b.created_at, sent: 1 });
+  }
+  designs = [...seen.values()];
+  renderDesigns();
+}
+function renderDesigns() {
+  const t = ($("dq").value || "").trim().toLocaleLowerCase("tr");
+  const list = designs.filter((d) => !t || d.name.toLocaleLowerCase("tr").includes(t));
+  $("dList").replaceChildren(...list.map((d) => el("div", { class: "d" },
+    el("div", { class: "orb", style: d.design?.image ? `background-image:url("${d.design.image}");box-shadow:0 0 14px ${d.design?.rim}`
+      : `background:radial-gradient(circle at 35% 30%, ${d.design?.pattern_color || d.design?.rim}, ${d.design?.base} 70%);box-shadow:0 0 14px ${d.design?.rim}` }),
+    el("b", { textContent: d.name }),
+    el("div", { class: "dim", style: "font-size:12px", textContent: (d.kind === "shop" ? "Market topu" + (d.active ? "" : " (satış dışı)") : "Hediye top") + (d.sent ? ` · ${d.sent} kez verildi` : "") }),
+    el("div", { class: "dim", style: "font-size:12px", textContent: (d.design?.text ? `"${d.design.text}" · ` : "") + fmtDate(d.created_at) }),
+    el("div", { class: "row", style: "justify-content:center;margin-top:8px" },
+      btn("Gönder", () => sendDesign(d), "small ok"),
+      btn("Tasarımı yükle", () => loadDesignToEditor(d))))));
+  if (!list.length) $("dList").replaceChildren(el("div", { class: "dim", textContent: designs.length ? "Aramaya uyan top yok." : "Henüz panelde top oluşturulmadı." }));
+}
+$("dq").addEventListener("input", renderDesigns);
+function sendDesign(d) {
+  const to = el("input", { placeholder: "VR-XXXXXX" });
+  const note = el("input", { placeholder: "Not (hediye ekranında görünür, isteğe bağlı)", maxLength: 120 });
+  modal(`"${d.name}" gönder`, [
+    el("p", { class: "dim", style: "margin-top:0", textContent: d.kind === "shop" ? "Hesabı bağlı oyuncunun envanterine takas edilebilir top olarak eklenir (oyunda \"VOIDROLL'dan hediye\" bildirimi çıkar). Hesabı bağlı değilse hediye top olarak gider." : "Aynı görünüşte bir hediye top oyuncuya gider (\"Sana özel hediye!\" ekranı)." }),
+    el("label", { textContent: "Alıcı oyuncu ID'si" }), to, el("label", { textContent: "Not" }), note,
+  ], "Gönder", async () => {
+    const pid = to.value.trim().toUpperCase();
+    const f = check(await sb.from("players").select("id,nickname").eq("public_id", pid).limit(1));
+    if (!f.length) { alert(`${pid} ID'li oyuncu bulunamadı.`); return false; }
+    const r = check(await sb.rpc("admin_give_ball", { p_to: f[0].id, p_kind: d.kind, p_id: d.id, p_note: note.value.trim() }));
+    if (!r.ok) { alert("Gönderilemedi: " + r.error); return false; }
+    say(`"${d.name}" → ${f[0].nickname} (${pid}) gönderildi${r.as === "inventory" ? " (envantere eklendi)" : " (hediye top)"}.`);
+    loadGifts();
+  });
+}
+function loadDesignToEditor(d) {
+  const ds = d.design || {};
+  const setv = (id, v) => { if (v !== undefined && v !== null && $(id)) $(id).value = v; };
+  setv("gName", d.name); setv("gText", ds.text || "");
+  setv("gBase", ds.base); setv("gPat", ds.pattern_color); setv("gRim", ds.rim); setv("gTextColor", ds.text_color); setv("gTrail", ds.trail);
+  setv("gPattern", ds.pattern); setv("gSize", ds.size ?? 1);
+  for (const [k] of G_SLIDERS) setv("g_" + k, ds[k]);
+  document.querySelectorAll("#gifts input, [data-view=gifts] input, [data-view=gifts] select").forEach((i) => i.dispatchEvent(new Event("input")));
+  drawGift();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+  say(`"${d.name}" tasarımı düzenleyiciye yüklendi${ds.image ? " (resmi yeniden seçmen gerekir)" : ""}.`);
+}
 
 function refreshCurrent() {
   const tab = document.querySelector("#tabs button.on")?.dataset.tab || "dash";
