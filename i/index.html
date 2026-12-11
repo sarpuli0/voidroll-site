@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VOIDROLL · Davet</title>
+<meta property="og:title" content="VOIDROLL – seni davet ediyorum!">
+<meta property="og:description" content="Neon arcade runner. İndir, 3 oyun oyna, 2.000 coin hediye kazan.">
+<style>
+  :root { --bg:#07020f; --card:#140629; --cyan:#3ef0ff; --pink:#ff3fb4; --gold:#ffd23f; --green:#3dff7a; --text:#f2ecff; --dim:#a99cc8; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:radial-gradient(circle at 50% 30%, #2a0b4d, var(--bg) 70%); color:var(--text); font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; padding:24px; }
+  .card { width:100%; max-width:440px; background:var(--card); border:2px solid var(--pink); border-radius:22px; padding:32px 26px; text-align:center; box-shadow:0 0 40px rgba(255,63,180,.25); }
+  h1 { margin:0 0 6px; font-size:40px; letter-spacing:2px; color:var(--pink); text-shadow:0 0 18px rgba(255,63,180,.6); }
+  p { font-size:17px; line-height:1.5; margin:12px 0; }
+  .gift { color:var(--gold); font-weight:800; font-size:22px; }
+  .code { display:inline-block; margin:8px 0; padding:10px 18px; border:2px dashed var(--cyan); border-radius:12px; font-size:26px; font-weight:800; letter-spacing:2px; color:var(--cyan); }
+  a.btn, button { display:block; margin-top:14px; width:100%; padding:16px; font-size:18px; font-weight:700; border-radius:14px; border:2px solid var(--green); background:#0d2a1a; color:var(--text); text-decoration:none; cursor:pointer; }
+  a.ios { border-color:#fff; background:#000; }
+  small { color:var(--dim); display:block; margin-top:16px; line-height:1.4; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>VOIDROLL</h1>
+  <p id="who"></p>
+  <p class="gift" id="gift"></p>
+  <div class="code" id="code"></div>
+  <button id="copy"></button>
+  <a class="btn" id="android" href="#">Google Play</a>
+  <a class="btn ios" id="ios" href="https://apps.apple.com/app/id6820672612">App Store</a>
+  <small id="how"></small>
+</div>
+<script>
+// Davet bağlantısı: /i/?c=VR-XXXXXX&n=<davet edenin adı>
+// Android: Play Store bağlantısı davet kodunu "referrer" ile taşır, oyun ilk açılışta otomatik okur.
+// iPhone: oyunda Profil → "Davet kodu gir" ile kod girilir (bu sayfa kodu panoya kopyalar).
+const qs = new URLSearchParams(location.search);
+const code = (qs.get("c") || "").toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 16);
+const name = (qs.get("n") || "").replace(/[<>]/g, "").slice(0, 20);
+const en = !(navigator.language || "tr").toLowerCase().startsWith("tr");
+const T = en ? {
+  who: (n) => n ? n + " invited you to VOIDROLL!" : "You're invited to VOIDROLL!",
+  gift: "Install, play 3 runs and get 2,000 coins!", copy: "COPY INVITE CODE", copied: "COPIED ✓",
+  how: "Android: the code is applied automatically when you install from this link.<br>iPhone: open the game → Profile → Enter invite code.",
+} : {
+  who: (n) => n ? n + " seni VOIDROLL'a davet etti!" : "VOIDROLL'a davetlisin!",
+  gift: "İndir, 3 oyun oyna, 2.000 coin hediye kazan!", copy: "DAVET KODUNU KOPYALA", copied: "KOPYALANDI ✓",
+  how: "Android: bu bağlantıdan indirince kod otomatik uygulanır.<br>iPhone: oyunu aç → Profil → Davet kodu gir.",
+};
+document.getElementById("who").textContent = T.who(name);
+document.getElementById("gift").textContent = T.gift;
+document.getElementById("code").textContent = code || "—";
+document.getElementById("how").innerHTML = T.how;
+const copyBtn = document.getElementById("copy");
+copyBtn.textContent = T.copy;
+copyBtn.onclick = async () => {
+  try { await navigator.clipboard.writeText(code); copyBtn.textContent = T.copied; } catch (e) {}
+};
+document.getElementById("android").href = "https://play.google.com/store/apps/details?id=com.sertac.voidroll&referrer=" +
+  encodeURIComponent("utm_source=invite&utm_content=" + code);
+if (!code) copyBtn.style.display = "none";
+</script>
+</body>
+</html>

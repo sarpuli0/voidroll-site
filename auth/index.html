@@ -17,6 +17,7 @@
   .err { color:var(--red); font-weight:700; }
   button { margin-top:16px; width:100%; padding:16px; font-size:18px; font-weight:700; border-radius:14px; border:2px solid var(--green); background:#0d2a1a; color:var(--text); cursor:pointer; }
   button.apple { border-color:#fff; background:#000; }
+  button.facebook { border-color:#1877f2; background:#0b2a5c; }
   .spin { width:44px; height:44px; margin:18px auto; border:4px solid rgba(62,240,255,.2); border-top-color:var(--cyan); border-radius:50%; animation:s 1s linear infinite; }
   @keyframes s { to { transform:rotate(360deg); } }
   .hidden { display:none; }
@@ -32,8 +33,9 @@
 </div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script>
-// Oyun bu sayfayı #t=<tek kullanımlık kod>&p=google|apple&lang=tr|en ile açar.
+// Oyun bu sayfayı #t=<tek kullanımlık kod>&p=google|apple|facebook&lang=tr|en ile açar.
 // Sayfa Google / Apple ile giriş yaptırır, sonra kodu sunucuda bu hesaba bağlar (claim_login_ticket).
+// Facebook: oyuncuya Facebook kimliği, adı, fotoğrafı ve oyunu oynayan Facebook arkadaşları yazılır (claim_facebook_link).
 // Oyun aynı kodu sorarak girişin tamamlandığını öğrenir; bu sayfadan oyuna hiçbir anahtar aktarılmaz.
 const SUPABASE_URL = "https://yrgrezgmupoqnocaomia.supabase.co";
 const SUPABASE_ANON_KEY = "sb_publishable_LsmuPSowNN1Tp3qAb6qUqw_nT2tdceU";
@@ -42,7 +44,7 @@ const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { flow
 const hash = new URLSearchParams(location.hash.slice(1));
 if (hash.get("t")) {
   sessionStorage.setItem("vr_ticket", hash.get("t"));
-  sessionStorage.setItem("vr_provider", hash.get("p") === "apple" ? "apple" : "google");
+  sessionStorage.setItem("vr_provider", ["apple", "facebook"].includes(hash.get("p")) ? hash.get("p") : "google");
   sessionStorage.setItem("vr_lang", hash.get("lang") === "en" ? "en" : "tr");
   history.replaceState(null, "", location.pathname);
 }
@@ -51,11 +53,11 @@ const provider = sessionStorage.getItem("vr_provider") || "google";
 const lang = sessionStorage.getItem("vr_lang") || (navigator.language || "tr").slice(0, 2);
 const T = {
   tr: { start: "Giriş sayfasına yönlendiriliyorsun…", linking: "Hesap bağlanıyor…", done: "Giriş tamam!", back: "Şimdi oyuna dönebilirsin. Oyun birkaç saniye içinde girişini algılar.",
-        noticket: "Bu sayfa oyunun içinden açılmalı. Oyunda ONLINE → Giriş yap'a dokun.", retry: "Tekrar dene", google: "Google ile giriş yap", apple: "Apple ile giriş yap",
+        noticket: "Bu sayfa oyunun içinden açılmalı. Oyunda ONLINE → Giriş yap'a dokun.", retry: "Tekrar dene", google: "Google ile giriş yap", apple: "Apple ile giriş yap", facebook: "Facebook ile bağla", fbdone: "Facebook bağlandı!",
         errors: { expired: "Giriş süresi doldu. Oyunda tekrar Giriş yap'a dokun.", not_signed_in: "Giriş tamamlanmadı. Tekrar dene.",
                   provider: "Bu giriş yöntemi desteklenmiyor.", generic: "Bir şeyler ters gitti. Tekrar dene." } },
   en: { start: "Redirecting to sign-in…", linking: "Linking your account…", done: "Signed in!", back: "You can return to the game now. It will detect your sign-in in a few seconds.",
-        noticket: "Open this page from inside the game: ONLINE → Sign in.", retry: "Try again", google: "Sign in with Google", apple: "Sign in with Apple",
+        noticket: "Open this page from inside the game: ONLINE → Sign in.", retry: "Try again", google: "Sign in with Google", apple: "Sign in with Apple", facebook: "Connect with Facebook", fbdone: "Facebook connected!",
         errors: { expired: "Sign-in expired. Tap Sign in again in the game.", not_signed_in: "Sign-in was not completed. Please try again.",
                   provider: "This sign-in method is not supported.", generic: "Something went wrong. Please try again." } },
 }[lang === "en" ? "en" : "tr"];
@@ -66,15 +68,17 @@ function show(text, cls, spinning) {
 }
 function offerButton() {
   const b = $("btn");
-  b.textContent = provider === "apple" ? T.apple : T.google;
-  b.className = provider === "apple" ? "apple" : "";
+  b.textContent = T[provider] || T.google;
+  b.className = provider === "google" ? "" : provider;
   b.onclick = () => startOAuth();
   b.classList.remove("hidden");
 }
 async function startOAuth() {
   $("btn").classList.add("hidden");
   show(T.start, "", true);
-  const { error } = await sb.auth.signInWithOAuth({ provider, options: { redirectTo: location.origin + location.pathname } });
+  const options = { redirectTo: location.origin + location.pathname };
+  if (provider === "facebook") options.scopes = "public_profile user_friends";
+  const { error } = await sb.auth.signInWithOAuth({ provider, options });
   if (error) { show(T.errors.generic + " (" + error.message + ")", "err", false); offerButton(); }
 }
 async function main() {
@@ -84,9 +88,28 @@ async function main() {
   // OAuth dönüşü: ?code=… supabase-js tarafından otomatik oturuma çevrilir
   const { data } = await sb.auth.getSession();
   const session = data.session;
-  if (!session || session.user.is_anonymous) { await startOAuth(); return; }
+  const am = (session && session.user.app_metadata) || {};
+  const hasProvider = (am.providers || [am.provider]).includes(provider);
+  if (!session || session.user.is_anonymous || !hasProvider) {
+    if (session) await sb.auth.signOut({ scope: "local" });
+    await startOAuth(); return;
+  }
   show(T.linking, "", true);
-  const { data: res, error } = await sb.rpc("claim_login_ticket", { p_nonce: ticket });
+  let res, error;
+  if (provider === "facebook") {
+    // Oyunu oynayan Facebook arkadaşları (user_friends izni verildiyse); izin yoksa liste boş kalır
+    let friends = [];
+    try {
+      if (session.provider_token) {
+        const r = await fetch("https://graph.facebook.com/v19.0/me/friends?fields=id&limit=5000&access_token=" + encodeURIComponent(session.provider_token));
+        const j = await r.json();
+        friends = (j.data || []).map((f) => String(f.id)).slice(0, 5000);
+      }
+    } catch (e) { friends = []; }
+    ({ data: res, error } = await sb.rpc("claim_facebook_link", { p_nonce: ticket, p_friend_ids: friends }));
+  } else {
+    ({ data: res, error } = await sb.rpc("claim_login_ticket", { p_nonce: ticket }));
+  }
   await sb.auth.signOut({ scope: "local" });
   history.replaceState(null, "", location.pathname);
   if (error || !res || res.ok === false) {
@@ -96,7 +119,7 @@ async function main() {
     return;
   }
   sessionStorage.removeItem("vr_ticket");
-  show(T.done, "ok", false);
+  show(provider === "facebook" ? T.fbdone : T.done, "ok", false);
   $("msg").insertAdjacentHTML("afterend", "<p>" + T.back + "</p>");
 }
 main();
