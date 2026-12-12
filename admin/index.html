@@ -559,6 +559,7 @@ async function loadPlayers() {
       btn("Hediye", () => { show("gifts"); $("gTo").value = p.public_id || ""; }),
       btn("Moda erişim", () => { show("dontenter"); $("deAccTo").value = p.public_id || ""; }),
       btn("Mesaj", () => messageDialog(p)),
+      btn("💎 Elmas", () => diamondDialog(p), "small ok"),
       banActive(p) ? btn("Banı kaldır", () => unban(p), "small ok") : btn("Banla", () => banDialog(p), "small danger"),
       btn("Sil", () => deletePlayer(p), "small danger"))),
   )));
@@ -645,6 +646,27 @@ function messageDialog(p) {
     check(await sb.from("player_messages").insert({ player_id: p.id, title: title.value.trim(), body: body.value.trim() }));
     say(`Mesaj "${p.nickname}" adlı oyuncuya gönderildi. Oyunu bir sonraki açışında görür.`);
   });
+}
+
+// ---- panelden elmas gönder: oyuncu oyunu açınca (ya da öne getirince) "ELMAS GELDİ!" görür
+async function diamondDialog(p) {
+  const amount = el("input", { type: "number", min: 1, max: 1000000, value: 100, style: "width:160px" });
+  const note = el("input", { placeholder: "Not (oyuncu görür, isteğe bağlı) — ör. Turnuva ödülün!", maxLength: 200, style: "width:100%" });
+  const quick = el("div", { class: "row" }, ...[100, 250, 500, 1000, 2500].map((n) => btn(String(n), () => { amount.value = n; }, "small")));
+  const hist = el("div", { class: "dim", style: "font-size:13px;margin-top:10px", textContent: "Geçmiş yükleniyor…" });
+  modal(`💎 "${p.nickname}" adlı oyuncuya elmas`, [el("label", { textContent: "Adet" }), el("div", { class: "row" }, amount, quick),
+    el("label", { textContent: "Not" }), note, hist], "Gönder", async () => {
+    const n = Math.floor(Number(amount.value));
+    if (!(n >= 1 && n <= 1000000)) { alert("Adet 1 ile 1.000.000 arasında olmalı."); return false; }
+    if (!confirm(`"${p.nickname}" (${p.public_id || ""}) oyuncusuna ${fmtNum(n)} elmas gönderilsin mi?`)) return false;
+    const res = await sb.rpc("admin_send_diamonds", { p_player: p.id, p_amount: n, p_note: note.value.trim() });
+    if (res.error) { say("Elmas gönderilemedi: " + res.error.message + " (015_diamond_grants.sql çalıştırıldı mı?)", true); return false; }
+    if (!res.data?.ok) { say("Elmas gönderilemedi: " + (res.data?.error || "?"), true); return false; }
+    say(`${fmtNum(n)} elmas "${p.nickname}" adlı oyuncuya gönderildi. Oyunu açınca (ya da öne getirince) hesabına eklenir.`);
+  });
+  const r = await sb.from("diamond_grants").select("amount,note,created_at,claimed_at").eq("player_id", p.id).order("created_at", { ascending: false }).limit(10);
+  if (r.error) { hist.textContent = "Geçmiş okunamadı (015_diamond_grants.sql çalıştırıldı mı?)"; return; }
+  hist.textContent = r.data.length ? "Son gönderilenler: " + r.data.map((g) => `${fmtNum(g.amount)} (${fmtDate(g.created_at)}, ${g.claimed_at ? "alındı" : "bekliyor"})`).join(" · ") : "Bu oyuncuya daha önce elmas gönderilmedi.";
 }
 
 // ---- mesajlar sekmesi (herkese / kişiye özel)
