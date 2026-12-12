@@ -77,7 +77,8 @@ async function startOAuth() {
   $("btn").classList.add("hidden");
   show(T.start, "", true);
   const options = { redirectTo: location.origin + location.pathname };
-  if (provider === "facebook") options.scopes = "public_profile user_friends";
+  // user_friends Meta incelemesinden geçince buraya geri eklenecek: "public_profile user_friends"
+  if (provider === "facebook") options.scopes = "public_profile";
   const { error } = await sb.auth.signInWithOAuth({ provider, options });
   if (error) { show(T.errors.generic + " (" + error.message + ")", "err", false); offerButton(); }
 }
