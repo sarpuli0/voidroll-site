@@ -89,6 +89,27 @@
   .designs .d .orb { width: 64px; height: 64px; border-radius: 50%; margin: 4px auto 8px; background-size: cover; background-position: center; }
   #modal .card.wide { max-width: 760px; max-height: 88vh; overflow: auto; }
   #susBanner { border-color: var(--red); box-shadow: 0 0 14px #ff335533; }
+  .bdg { display: inline-block; padding: 1px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: .5px; margin-left: 6px; vertical-align: middle; }
+  .bdg.admin { background: #ff2a38; color: #fff; box-shadow: 0 0 8px #ff2a3877; }
+  .bdg.vip { background: #3fe6d9; color: #04201e; box-shadow: 0 0 8px #3fe6d977; }
+  tr.click { cursor: pointer; }
+  tr.click:hover td { background: #ffffff08; }
+  .who2 b { font-size: 15px; } .who2 small { display: block; color: var(--dim); font-size: 12px; }
+  .online-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--dim); vertical-align: middle; }
+  .online-dot.live { background: var(--green); box-shadow: 0 0 8px var(--green); }
+  .online-dot.today { background: var(--gold); }
+  .grp { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin-top: 10px; }
+  .grp h4 { margin: 0 0 8px; font-size: 13px; color: var(--dim); letter-spacing: 1px; text-transform: uppercase; }
+  .grp.danger { border-color: #ff335555; }
+  .toggle { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+  .toggle input { width: auto !important; transform: scale(1.3); }
+  .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin: 8px 0; }
+  .kv div { background: #0f0520; border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; font-size: 13px; }
+  .kv b { display: block; font-size: 16px; color: var(--text); }
+  .log li { padding: 6px 0; border-bottom: 1px solid #2a1448; list-style: none; display: flex; gap: 10px; align-items: center; cursor: pointer; }
+  .log li:hover { background: #ffffff08; }
+  .log { margin: 0; padding: 0; max-height: 520px; overflow: auto; }
+  .log .t { color: var(--dim); font-size: 13px; min-width: 92px; }
   @media (max-width: 640px) { main { padding: 12px; } th, td { font-size: 13px; } }
 </style>
 </head>
@@ -142,6 +163,12 @@
       <div class="card hidden" id="susBanner"></div>
       <div class="card" id="reminders"></div>
       <div class="stats" id="stats"></div>
+      <div class="card" style="margin-top:16px">
+        <div class="row"><h3 style="margin:0" class="grow">Son girenler</h3>
+          <span class="dim" id="actInfo"></span><button class="small" id="actReload">Yenile</button></div>
+        <p class="dim" style="margin:6px 0 10px;font-size:13px"><span class="online-dot live"></span>son 5 dk &nbsp; <span class="online-dot today"></span>bugün &nbsp; <span class="tag gold">YENİ</span> bugün kayıt oldu · Satıra tıkla → oyuncuyu yönet</p>
+        <ul class="log" id="actLog"></ul>
+      </div>
     </div>
 
     <div data-view="players" class="hidden">
@@ -149,11 +176,12 @@
         <div class="row">
           <input id="pq" class="grow" placeholder="İsim ya da ID (VR-…) ara…">
           <label class="dim"><input type="checkbox" id="pBanned"> sadece engelliler</label>
+          <label class="dim"><input type="checkbox" id="pSpecial"> ADMİN / VİP</label>
           <button id="pSearch">Ara</button>
         </div>
       </div>
       <div class="card tablewrap"><table>
-        <thead><tr><th>ID</th><th>İsim</th><th>Platform</th><th>En iyi skorlar</th><th>Son görülme</th><th>Kayıt</th><th>Durum</th><th></th></tr></thead>
+        <thead><tr><th>Oyuncu</th><th>Son görülme</th><th>Platform</th><th>Durum</th><th></th></tr></thead>
         <tbody id="pBody"></tbody>
       </table>
       <div class="row" style="margin-top:10px"><button class="small" id="pPrev">‹ Önceki</button><span class="dim" id="pPage"></span><button class="small" id="pNext">Sonraki ›</button></div>
@@ -521,52 +549,143 @@ async function loadStats() {
   if (!fb.error) items.push(["Yeni bildirim", fb.count ?? 0]);
   const af = await sb.from("players").select("id", { count: "exact", head: true }).eq("ads_free", true);
   if (!af.error) items.push(["Reklamsız oyuncu", af.count ?? 0]);
+  const today = startOfToday();
+  const [tIn, tNew, live] = await Promise.all([
+    sb.from("players").select("id", { count: "exact", head: true }).gte("last_seen", today),
+    sb.from("players").select("id", { count: "exact", head: true }).gte("created_at", today),
+    sb.from("players").select("id", { count: "exact", head: true }).gte("last_seen", new Date(Date.now() - 5 * 60e3).toISOString()),
+  ]);
+  if (!tIn.error) items.unshift(["Bugün giren", tIn.count ?? 0]);
+  if (!tNew.error) items.splice(1, 0, ["Bugün yeni kayıt", tNew.count ?? 0]);
+  if (!live.error) items.splice(2, 0, ["Şu an oyunda (5 dk)", live.count ?? 0]);
   $("stats").replaceChildren(...items.map(([k, v]) => el("div", { class: "stat" }, el("b", { textContent: fmtNum(v) }), el("span", { textContent: k }))));
+  loadActivity();
   updateFbBadge();
   updateSusBadge();
 }
 
-// ---- oyuncular (listele / ara / düzenle / engelle / sil)
+// ---- oyuncular: sade liste; tüm işlemler satıra tıklayınca açılan "Yönet" penceresinde
+const P_COLS = "id,public_id,nickname,platform,banned,banned_until,ban_reason,ads_free,created_at,last_seen,special_badges,scores(mode,score)";
+const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); };
+function ago(s) {
+  if (!s) return "—";
+  const sec = Math.max(0, (Date.now() - new Date(s).getTime()) / 1000);
+  if (sec < 60) return "az önce";
+  if (sec < 3600) return Math.floor(sec / 60) + " dk önce";
+  if (sec < 86400) return Math.floor(sec / 3600) + " sa önce";
+  if (sec < 86400 * 30) return Math.floor(sec / 86400) + " gün önce";
+  return fmtDate(s);
+}
+function dotFor(s) {
+  const t = s ? new Date(s).getTime() : 0;
+  return el("span", { class: "online-dot" + (Date.now() - t < 5 * 60e3 ? " live" : t >= new Date(startOfToday()).getTime() ? " today" : "") });
+}
+const badgeChips = (p) => (p.special_badges || []).map((b) => el("span", { class: "bdg " + b, textContent: b === "admin" ? "ADMİN" : "VİP" }));
+function playerCell(p) {
+  return el("div", { class: "who2" }, el("b", { textContent: p.nickname }), ...badgeChips(p),
+    el("small", {}, el("code", { textContent: p.public_id || "—", style: "color:var(--cyan)" })));
+}
 async function loadPlayers() {
-  let q = sb.from("players").select("id,public_id,nickname,platform,banned,banned_until,ban_reason,ads_free,created_at,last_seen,scores(mode,score)", { count: "exact" })
-    .order("last_seen", { ascending: false }).range(pPage * PAGE, pPage * PAGE + PAGE - 1);
+  let q = sb.from("players").select(P_COLS, { count: "exact" })
+    .order("last_seen", { ascending: false, nullsFirst: false }).range(pPage * PAGE, pPage * PAGE + PAGE - 1);
   const term = $("pq").value.trim();
   if (term) {
     const t = term.replace(/[%_,()]/g, "");
     q = /^vr-?/i.test(t) ? q.ilike("public_id", `%${t.toUpperCase()}%`) : q.ilike("nickname", `%${t}%`);
   }
   if ($("pBanned").checked) q = q.eq("banned", true).or(`banned_until.is.null,banned_until.gt.${new Date().toISOString()}`);
+  if ($("pSpecial").checked) q = q.neq("special_badges", "{}");
   const res = await q;
   const rows = check(res);
   const pages = Math.max(1, Math.ceil((res.count || 0) / PAGE));
   $("pPage").textContent = `Sayfa ${pPage + 1} / ${pages} · ${fmtNum(res.count)} oyuncu`;
   $("pPrev").disabled = pPage === 0;
   $("pNext").disabled = pPage + 1 >= pages;
-  $("pBody").replaceChildren(...rows.map((p) => el("tr", {},
-    el("td", {}, el("code", { textContent: p.public_id || "—", style: "color:var(--cyan)" })),
-    el("td", { textContent: p.nickname }),
+  $("pBody").replaceChildren(...rows.map((p) => el("tr", { class: "click", on: { click: () => manageDialog(p) } },
+    el("td", {}, playerCell(p)),
+    el("td", { class: "dim", title: fmtDate(p.last_seen) }, dotFor(p.last_seen), ago(p.last_seen)),
     el("td", { class: "dim", textContent: p.platform || "—" }),
-    el("td", { class: "wrap dim", textContent: (p.scores || []).map((s) => `${MODES[s.mode] || s.mode}: ${fmtNum(s.score)}`).join(" · ") || "—" }),
-    el("td", { class: "dim", textContent: fmtDate(p.last_seen) }),
-    el("td", { class: "dim", textContent: fmtDate(p.created_at) }),
-    el("td", { class: "wrap" }, banTag(p), p.ads_free ? el("div", {}, el("span", { class: "tag gold", textContent: "reklamsız", style: "margin-top:4px" })) : ""),
-    el("td", {}, el("div", { class: "row" },
-      btn(p.ads_free ? "Reklamları aç" : "Reklamsız yap", () => toggleAdsFree(p), p.ads_free ? "small" : "small ok"),
-      btn("İsim", () => renamePlayer(p)),
-      btn("Skorlar", () => scoresDialog(p)),
-      btn("Envanter", () => inventoryDialog(p)),
-      btn("Loglar", () => { show("tlog"); $("tlKind").value = ""; $("tlWho").value = p.public_id || ""; loadTradeLog(); }),
-      btn("Hediye", () => { show("gifts"); $("gTo").value = p.public_id || ""; }),
-      btn("Moda erişim", () => { show("dontenter"); $("deAccTo").value = p.public_id || ""; }),
-      btn("Mesaj", () => messageDialog(p)),
-      btn("💎 Elmas", () => diamondDialog(p), "small ok"),
-      banActive(p) ? btn("Banı kaldır", () => unban(p), "small ok") : btn("Banla", () => banDialog(p), "small danger"),
-      btn("Sil", () => deletePlayer(p), "small danger"))),
+    el("td", { class: "wrap" }, banTag(p), p.ads_free ? el("span", { class: "tag gold", textContent: "reklamsız", style: "margin-left:4px" }) : ""),
+    el("td", { style: "text-align:right" }, btn("Yönet ›", (e) => { e.stopPropagation(); manageDialog(p); })),
   )));
 }
+
+// Özet: son girenler (log)
+async function loadActivity() {
+  const today = new Date(startOfToday()).getTime();
+  const res = await sb.from("players").select(P_COLS).not("last_seen", "is", null).order("last_seen", { ascending: false }).limit(40);
+  if (res.error) { $("actLog").replaceChildren(el("li", { class: "err", textContent: "Okunamadı: " + res.error.message })); return; }
+  $("actInfo").textContent = "Güncellendi " + new Date().toLocaleTimeString("tr-TR", { timeStyle: "short" });
+  $("actLog").replaceChildren(...res.data.map((p) => el("li", { on: { click: () => manageDialog(p) } },
+    el("span", { class: "t", title: fmtDate(p.last_seen) }, dotFor(p.last_seen), ago(p.last_seen)),
+    el("span", { class: "grow" }, el("b", { textContent: p.nickname }), ...badgeChips(p), " ",
+      el("code", { textContent: p.public_id || "", style: "color:var(--cyan);font-size:12px" })),
+    new Date(p.created_at).getTime() >= today ? el("span", { class: "tag gold", textContent: "YENİ" }) : "",
+    el("span", { class: "dim", style: "font-size:12px", textContent: p.platform || "" }),
+  )));
+}
+$("actReload").onclick = () => loadStats();
+setInterval(() => { if (!$("app").classList.contains("hidden") && document.querySelector("#tabs button.on")?.dataset.tab === "dash") loadActivity(); }, 60e3);
+
+// Tek oyuncu yönetim penceresi: gruplu işlemler
+async function manageDialog(p) {
+  const close = () => box.remove();
+  const go = (fn) => () => { close(); fn(); };
+  const scores = (p.scores || []).map((s) => `${MODES[s.mode] || s.mode}: ${fmtNum(s.score)}`).join(" · ") || "henüz skor yok";
+  const stats = el("div", { class: "kv" },
+    el("div", {}, "Son görülme", el("b", { textContent: ago(p.last_seen) })),
+    el("div", {}, "Kayıt", el("b", { textContent: fmtDate(p.created_at) })),
+    el("div", {}, "Platform", el("b", { textContent: p.platform || "—" })),
+    el("div", { id: "mgRuns" }, "Oyun", el("b", { textContent: "…" })));
+  const badgeBox = (id, label, desc) => {
+    const cb = el("input", { type: "checkbox", checked: (p.special_badges || []).includes(id) });
+    cb.onchange = async () => {
+      const set = new Set(p.special_badges || []);
+      cb.checked ? set.add(id) : set.delete(id);
+      const next = ["admin", "vip"].filter((b) => set.has(b));
+      const r = await sb.from("players").update({ special_badges: next }).eq("id", p.id).select("special_badges");
+      if (r.error || !r.data?.length) { cb.checked = !cb.checked; say("Rozet kaydedilemedi: " + (r.error?.message || "yetki yok") + " (022_badges.sql çalıştırıldı mı?)", true); return; }
+      p.special_badges = r.data[0].special_badges;
+      head.replaceChildren(playerCell(p));
+      say(`"${p.nickname}" rozetleri: ${next.length ? next.map((b) => b === "admin" ? "ADMİN" : "VİP").join(", ") : "yok"}`);
+      loadPlayersIfShown();
+    };
+    return el("label", { class: "toggle" }, cb, el("span", { class: "bdg " + id, textContent: label, style: "margin:0" }), el("span", { class: "dim", textContent: desc }));
+  };
+  const head = el("div", {}, playerCell(p));
+  const box = el("div", { id: "modal" }, el("div", { class: "card wide" },
+    el("div", { class: "row" }, el("div", { class: "grow" }, head), btn("✕", close, "small")),
+    el("div", { style: "margin-top:6px" }, banTag(p), p.ads_free ? el("span", { class: "tag gold", textContent: "reklamsız", style: "margin-left:4px" }) : ""),
+    stats,
+    el("div", { class: "dim", style: "font-size:13px", textContent: "En iyi skorlar: " + scores }),
+    el("div", { class: "grp" }, el("h4", { textContent: "Rozetler (oyunda profilde görünür)" }),
+      badgeBox("admin", "ADMİN", "kırmızı yönetici rozeti"), badgeBox("vip", "VİP", "turkuaz VİP rozeti")),
+    el("div", { class: "grp" }, el("h4", { textContent: "Hesap" }), el("div", { class: "row" },
+      btn("İsim değiştir", go(() => renamePlayer(p))),
+      btn("Mesaj gönder", go(() => messageDialog(p))),
+      btn(p.ads_free ? "Reklamları aç" : "Reklamsız yap", go(() => toggleAdsFree(p)), p.ads_free ? "small" : "small ok"))),
+    el("div", { class: "grp" }, el("h4", { textContent: "Ekonomi ve oyun" }), el("div", { class: "row" },
+      btn("💎 Elmas gönder", go(() => diamondDialog(p)), "small ok"),
+      btn("Envanter", go(() => inventoryDialog(p))),
+      btn("Özel top hediye", go(() => { show("gifts"); $("gTo").value = p.public_id || ""; })),
+      btn("Skorlar", go(() => scoresDialog(p))),
+      btn("Takas logları", go(() => { show("tlog"); $("tlKind").value = ""; $("tlWho").value = p.public_id || ""; loadTradeLog(); })),
+      btn("Moda erişim", go(() => { show("dontenter"); $("deAccTo").value = p.public_id || ""; })))),
+    el("div", { class: "grp danger" }, el("h4", { textContent: "Dikkat" }), el("div", { class: "row" },
+      banActive(p) ? btn("Banı kaldır", go(() => unban(p)), "small ok") : btn("Banla", go(() => banDialog(p)), "small danger"),
+      btn("Hesabı sil", go(() => deletePlayer(p)), "small danger"))),
+  ));
+  box.addEventListener("click", (e) => { if (e.target === box) close(); });
+  document.body.append(box);
+  const st = await sb.from("player_stats").select("runs,play_seconds").eq("player_id", p.id).maybeSingle();
+  const runs = stats.querySelector("#mgRuns b");
+  if (runs) runs.textContent = st.error ? "—" : st.data ? `${fmtNum(st.data.runs)} oyun · ${fmtNum(Math.floor(st.data.play_seconds / 3600))} sa` : "0";
+}
+function loadPlayersIfShown() { if (document.querySelector("#tabs button.on")?.dataset.tab === "players") loadPlayers(); }
 $("pSearch").onclick = () => { pPage = 0; loadPlayers(); };
 $("pq").addEventListener("keydown", (e) => { if (e.key === "Enter") $("pSearch").click(); });
 $("pBanned").onchange = () => { pPage = 0; loadPlayers(); };
+$("pSpecial").onchange = () => { pPage = 0; loadPlayers(); };
 $("pPrev").onclick = () => { pPage = Math.max(0, pPage - 1); loadPlayers(); };
 $("pNext").onclick = () => { pPage++; loadPlayers(); };
 
@@ -1336,7 +1455,8 @@ $("fbCat").onchange = loadFeedback;
 // ---- TAKAS LOGLARI + şüpheli durumlar (012_trade_admin.sql)
 const TL_KIND = { trade_done: "Takas ✓", trade_rejected: "Takas · satıcı reddetti", trade_left: "Takas · alıcı ayrıldı",
   trade_expired: "Takas · süre doldu", trade_failed: "Takas · hata", gift: "Hediye", admin_item: "Panel · top adedi",
-  admin_coins: "Panel · coin", admin_ball: "Panel · top gönderildi", coin_jump: "Coin artışı", item_jump: "Top artışı" };
+  admin_coins: "Panel · coin", admin_ball: "Panel · top gönderildi", coin_jump: "Coin artışı", item_jump: "Top artışı",
+  sync_clamped: "Günlük sınır · kırpıldı" };
 const itemName = (id) => id ? String(id).replace(/^shop_/, "özel market topu #").replace(/^gift_/, "hediye top #").replace(/_/g, " ") : "—";
 const who = (p) => p ? el("span", {}, p.nickname + " ", el("code", { textContent: p.public_id || "", style: "color:var(--dim);font-size:12px" })) : el("span", { class: "dim", textContent: "—" });
 async function updateSusBadge() {
