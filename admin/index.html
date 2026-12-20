@@ -151,6 +151,7 @@
       <button data-tab="reports">Şikâyetler</button>
       <button data-tab="msgs">Mesajlar</button>
       <button data-tab="gifts">Özel Top</button>
+      <button data-tab="boxes">Kutu Üret</button>
       <button data-tab="dontenter">Sakın Girme!</button>
       <button data-tab="speeds">Mod hızları</button>
       <button data-tab="feedback">Bildirimler <span id="fbBadge" class="tag ban hidden"></span></button>
@@ -334,6 +335,56 @@
         <thead><tr><th>Oyuncu</th><th>Top</th><th>Yazı / resim</th><th>Not</th><th>Tarih</th><th>Durum</th><th></th></tr></thead>
         <tbody id="gList"></tbody>
       </table></div>
+    </div>
+
+    <div data-view="boxes" class="hidden">
+      <div class="card">
+        <div class="row">
+          <h3 style="margin:0" id="bxTitle">Yeni kutu</h3>
+          <span id="bxState" class="tag off">taslak</span>
+          <span class="grow"></span>
+          <button id="bxNew" class="small">+ Yeni kutu</button>
+        </div>
+        <p class="dim">Kutunun adını, fiyatını, rengini ve içindeki topları/arabaları belirle. Her ürünün <b>çıkma yüzdesini</b> ve bu kutudaki <b>değerini</b> (Sıradan → Mitik; açılışta o renkte parlar) sen seçersin. Yüzdelerin toplamı tam <b>%100</b> olmalı. <b>Taslak kaydet</b> oyuncuya göstermez; <b>Kutulara koy</b> deyince oyuncular oyunu açtığında (ya da KUTULAR ekranına girdiğinde) kutuyu görür. Yalnızca oyunda zaten olan toplar/arabalar seçilebilir.</p>
+        <div class="row">
+          <label class="grow">Adı (Türkçe)<input id="bxNameTr" maxlength="30" placeholder="Ör. Yaz Kutusu"></label>
+          <label class="grow">Adı (diğer diller)<input id="bxNameEn" maxlength="30" placeholder="Ör. Summer Box"></label>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <label>Ödeme<select id="bxCurrency"><option value="diamond">💎 Elmas</option><option value="coin">🪙 Coin</option></select></label>
+          <label>Fiyat<input id="bxPrice" type="number" min="1" max="10000000" value="199" style="width:120px"></label>
+          <label>Renk<input id="bxAccent" type="color" value="#33e0ff"></label>
+          <label>Sıra<input id="bxSort" type="number" value="0" style="width:80px" title="Küçük sayı önce görünür"></label>
+        </div>
+        <label style="display:block;margin-top:8px">Açıklama (isteğe bağlı)<input id="bxDesc" maxlength="160" placeholder="Kutu penceresinde görünür" style="width:100%"></label>
+        <h4 style="margin:16px 0 6px">İçindekiler <span id="bxTotal" class="tag off">%0</span></h4>
+        <div class="tablewrap"><table>
+          <thead><tr><th></th><th>Ürün</th><th>Değeri (bu kutuda)</th><th>Çıkma yüzdesi</th><th></th></tr></thead>
+          <tbody id="bxItems"></tbody>
+        </table></div>
+        <div class="row" style="margin-top:8px">
+          <button id="bxEven" class="small">Yüzdeleri eşit dağıt</button>
+          <button id="bxByValue" class="small">Değere göre dağıt</button>
+          <span class="grow"></span>
+          <button id="bxSaveDraft" class="small">Taslak kaydet</button>
+          <button id="bxPublish" class="ok">Kaydet ve kutulara koy</button>
+        </div>
+        <h4 style="margin:16px 0 6px">Ürün ekle</h4>
+        <div class="row">
+          <input id="bxSearch" class="grow" placeholder="Ara: top adı (İngilizce, ör. Lion), açıklama (ör. kral) ya da kimlik (car_)">
+          <select id="bxFilter">
+            <option value="">Hepsi</option><option value="car">Sadece arabalar</option><option value="ball">Sadece toplar</option>
+          </select>
+        </div>
+        <div id="bxCatalog" class="row" style="margin-top:8px;max-height:260px;overflow:auto;align-items:flex-start"></div>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">Panelde üretilen kutular</h3>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Kutu</th><th>Fiyat</th><th>İçerik</th><th>Durum</th><th>Güncelleme</th><th></th></tr></thead>
+          <tbody id="bxList"></tbody>
+        </table></div>
+      </div>
     </div>
 
     <div data-view="speeds" class="hidden">
@@ -538,7 +589,7 @@ function show(tab, keepMsg = false) {
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll("[data-view]").forEach((v) => v.classList.toggle("hidden", v.dataset.view !== tab));
   if (!keepMsg) say("");
-  ({ dash: loadStats, players: loadPlayers, tlog: loadTradeLog, board: loadBoard, reports: loadReports, msgs: loadMsgs, gifts: loadGifts, dontenter: loadDontEnter, speeds: loadSpeeds, feedback: loadFeedback, news: loadNews, words: loadWords })[tab]();
+  ({ dash: loadStats, players: loadPlayers, tlog: loadTradeLog, board: loadBoard, reports: loadReports, msgs: loadMsgs, gifts: loadGifts, boxes: loadBoxes, dontenter: loadDontEnter, speeds: loadSpeeds, feedback: loadFeedback, news: loadNews, words: loadWords })[tab]();
 }
 
 // ---- özet
@@ -1383,6 +1434,151 @@ async function loadSpeeds() {
         btn("Kaydet", async () => { check(await sb.from("modes").update({ speed_scale: Number(sc.value), head_start_add: Number(hs.value), updated_at: new Date().toISOString() }).eq("id", id)); say(`${MODE_NAME[id] || id} hızı kaydedildi.`); }, "small ok"),
         btn("Sıfırla", async () => { check(await sb.from("modes").update({ speed_scale: 1, head_start_add: 0 }).eq("id", id)); loadSpeeds(); say(`${MODE_NAME[id] || id} varsayılan hıza döndü.`); }))));
   }));
+}
+
+// ---- kutu üret (024_shop_boxes.sql)
+const RARITY = ["Sıradan", "Nadir", "Epik", "Efsanevi", "Mitik"];
+const RARITY_COLOR = ["#b8bccc", "#4da6ff", "#ffdb33", "#4dff73", "#cc6bff"];
+// Değere göre dağıt: her değer grubunun toplam payı (ürün sayısına bölünür)
+const VALUE_SHARE = [45, 30, 15, 7, 3];
+let bxCatalog = [], bxEdit = null, bxItems = [];
+const bxById = (id) => bxCatalog.find((c) => c.id === id);
+function bxSlug(name) {
+  const tr = { ç: "c", ğ: "g", ı: "i", ö: "o", ş: "s", ü: "u", İ: "i" };
+  const base = name.toLowerCase().replace(/[çğıöşüİ]/g, (c) => tr[c] || c).replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 22) || "kutu";
+  return "cx_" + base + "_" + Math.random().toString(36).slice(2, 6);
+}
+function bxIcon(c) {
+  const d = el("span", { title: c ? c.id : "?" });
+  d.style.cssText = `display:inline-block;width:26px;height:${c && c.car ? 16 : 26}px;border-radius:${c && c.car ? "6px" : "50%"};background:${c ? c.color : "#444"};border:3px solid ${c ? c.rim : "#666"};vertical-align:middle`;
+  return d;
+}
+function bxTotal() { return Math.round(bxItems.reduce((a, it) => a + Number(it.weight || 0), 0) * 100) / 100; }
+function bxRenderItems() {
+  const tot = bxTotal();
+  $("bxTotal").textContent = "Toplam %" + tot.toLocaleString("tr-TR");
+  $("bxTotal").className = "tag " + (Math.abs(tot - 100) <= 0.01 ? "on" : "ban");
+  if (!bxItems.length) { $("bxItems").replaceChildren(el("tr", {}, el("td", { colSpan: 5, class: "dim", textContent: "Henüz ürün yok. Aşağıdan ekle." }))); return; }
+  $("bxItems").replaceChildren(...bxItems.map((it, i) => {
+    const c = bxById(it.skin_id);
+    const sel = el("select", { on: { change: () => { it.rarity = Number(sel.value); sel.style.color = RARITY_COLOR[it.rarity]; } } },
+      ...RARITY.map((r, k) => el("option", { value: k, textContent: r, selected: k === it.rarity })));
+    sel.style.color = RARITY_COLOR[it.rarity];
+    const w = el("input", { type: "number", min: 0.01, max: 100, step: 0.01, value: it.weight, style: "width:90px",
+      on: { input: () => { it.weight = Number(w.value); bxRenderTotalOnly(); } } });
+    return el("tr", {},
+      el("td", {}, bxIcon(c)),
+      el("td", {}, el("b", { textContent: c ? c.name : it.skin_id }), el("div", { class: c ? "dim" : "err", style: "font-size:12px", textContent: c ? `${it.skin_id} · oyunda ${RARITY[c.rarity]}${c.car ? " · araba" : ""}` : "oyunda yok!" })),
+      el("td", {}, sel),
+      el("td", {}, w, " %"),
+      el("td", {}, btn("Çıkar", () => { bxItems.splice(i, 1); bxRenderItems(); bxRenderCatalog(); })));
+  }));
+}
+function bxRenderTotalOnly() {
+  const tot = bxTotal();
+  $("bxTotal").textContent = "Toplam %" + tot.toLocaleString("tr-TR");
+  $("bxTotal").className = "tag " + (Math.abs(tot - 100) <= 0.01 ? "on" : "ban");
+}
+function bxRenderCatalog() {
+  const q = $("bxSearch").value.trim().toLowerCase(), f = $("bxFilter").value;
+  const inBox = new Set(bxItems.map((it) => it.skin_id));
+  const list = bxCatalog.filter((c) => !inBox.has(c.id) && (!f || (f === "car") === c.car)
+    && (!q || c.name.toLowerCase().includes(q) || c.id.includes(q) || (c.tr || "").toLocaleLowerCase("tr").includes(q))).slice(0, 150);
+  $("bxCatalog").replaceChildren(...list.map((c) => {
+    const b = el("button", { class: "small", title: c.id, on: { click: () => {
+      if (bxItems.length >= 60) return say("Bir kutuya en fazla 60 ürün konabilir.", true);
+      bxItems.push({ skin_id: c.id, weight: 0, rarity: c.rarity }); bxRenderItems(); bxRenderCatalog();
+    } } }, bxIcon(c), " " + c.name);
+    b.style.borderColor = RARITY_COLOR[c.rarity];
+    return b;
+  }));
+  if (!list.length) $("bxCatalog").replaceChildren(el("span", { class: "dim", textContent: "Eşleşen ürün yok." }));
+}
+// Yüzdeleri 2 ondalıkla dağıtır; yuvarlama farkı ilk ürüne eklenir → toplam tam 100
+function bxSpread(shares) {
+  const sum = shares.reduce((a, b) => a + b, 0) || 1;
+  const w = shares.map((s) => Math.floor(s / sum * 10000) / 100);
+  const diff = Math.round((100 - w.reduce((a, b) => a + b, 0)) * 100) / 100;
+  if (w.length) w[0] = Math.round((w[0] + diff) * 100) / 100;
+  bxItems.forEach((it, i) => it.weight = w[i]);
+  bxRenderItems();
+}
+$("bxEven").onclick = () => bxSpread(bxItems.map(() => 1));
+$("bxByValue").onclick = () => {
+  const counts = [0, 0, 0, 0, 0]; bxItems.forEach((it) => counts[it.rarity]++);
+  const used = VALUE_SHARE.reduce((a, s, k) => a + (counts[k] ? s : 0), 0) || 1;
+  bxSpread(bxItems.map((it) => VALUE_SHARE[it.rarity] / used / counts[it.rarity]));
+};
+$("bxSearch").oninput = bxRenderCatalog;
+$("bxFilter").onchange = bxRenderCatalog;
+$("bxNew").onclick = () => bxLoadEditor(null);
+function bxLoadEditor(b) {
+  bxEdit = b;
+  $("bxTitle").textContent = b ? "Düzenle: " + b.name_tr : "Yeni kutu";
+  $("bxState").textContent = b ? (b.published ? "yayında" : "taslak") : "taslak";
+  $("bxState").className = "tag " + (b && b.published ? "on" : "off");
+  $("bxNameTr").value = b ? b.name_tr : ""; $("bxNameEn").value = b ? b.name_en : "";
+  $("bxCurrency").value = b ? b.currency : "diamond"; $("bxPrice").value = b ? b.price : 199;
+  $("bxAccent").value = b ? b.accent : "#33e0ff"; $("bxSort").value = b ? b.sort_order : 0;
+  $("bxDesc").value = b ? b.description : "";
+  bxItems = b ? b.items.map((it) => ({ skin_id: it.skin_id, weight: Number(it.weight), rarity: Number(it.rarity) })) : [];
+  bxRenderItems(); bxRenderCatalog();
+}
+async function bxSave(publish) {
+  const name_tr = $("bxNameTr").value.trim();
+  if (!name_tr) return say("Kutuya bir isim ver.", true);
+  const price = Math.round(Number($("bxPrice").value));
+  if (!(price >= 1)) return say("Fiyat en az 1 olmalı.", true);
+  if (!bxItems.length) return say("Kutuya en az bir ürün ekle.", true);
+  if (bxItems.some((it) => !(Number(it.weight) > 0))) return say("Her ürünün yüzdesi 0'dan büyük olmalı.", true);
+  if (Math.abs(bxTotal() - 100) > 0.01) return say(`Yüzdelerin toplamı %100 olmalı (şu an %${bxTotal()}). "Yüzdeleri eşit dağıt" ya da "Değere göre dağıt" ile düzeltebilirsin.`, true);
+  const missing = bxItems.filter((it) => !bxById(it.skin_id));
+  if (missing.length && !confirm(`Şu ürünler oyunda yok: ${missing.map((m) => m.skin_id).join(", ")}. Kutu bu ürünleri tanıyan oyun sürümüne kadar görünmez. Yine de kaydedilsin mi?`)) return;
+  const row = { name_tr, name_en: $("bxNameEn").value.trim(), description: $("bxDesc").value.trim(),
+    currency: $("bxCurrency").value, price, accent: $("bxAccent").value, sort_order: Math.round(Number($("bxSort").value) || 0),
+    items: bxItems.map((it) => ({ skin_id: it.skin_id, weight: Number(it.weight), rarity: Number(it.rarity) })),
+    published: publish ? true : (bxEdit ? bxEdit.published : false) };
+  const res = bxEdit ? await sb.from("shop_boxes").update(row).eq("id", bxEdit.id).select().single()
+                     : await sb.from("shop_boxes").insert({ id: bxSlug(name_tr), ...row }).select().single();
+  if (res.error) return say("Kaydedilemedi: " + res.error.message + (/shop_boxes/.test(res.error.message) && /exist/.test(res.error.message) ? " (024_shop_boxes.sql çalıştırıldı mı?)" : ""), true);
+  say(publish ? `"${name_tr}" kutulara kondu. Oyuncular oyunu açınca ya da KUTULAR ekranına girince görecek.` : `"${name_tr}" taslak olarak kaydedildi (oyuncular görmez).`);
+  bxLoadEditor(res.data); loadBoxList();
+}
+$("bxSaveDraft").onclick = () => bxSave(false);
+$("bxPublish").onclick = () => bxSave(true);
+async function loadBoxList() {
+  const res = await sb.from("shop_boxes").select("*").order("sort_order").order("created_at", { ascending: false });
+  if (res.error) { $("bxList").replaceChildren(el("tr", {}, el("td", { colSpan: 6, class: "err", textContent: "Kutu üretmek için 024_shop_boxes.sql dosyasını Supabase'de çalıştır. (" + res.error.message + ")" }))); return; }
+  if (!res.data.length) { $("bxList").replaceChildren(el("tr", {}, el("td", { colSpan: 6, class: "dim", textContent: "Henüz panelde kutu üretilmedi." }))); return; }
+  $("bxList").replaceChildren(...res.data.map((b) => {
+    const sw = el("span"); sw.style.cssText = `display:inline-block;width:14px;height:14px;border-radius:4px;background:${b.accent};vertical-align:middle;margin-right:6px`;
+    return el("tr", {},
+      el("td", {}, sw, el("b", { textContent: b.name_tr }), el("div", { class: "dim", style: "font-size:12px", textContent: b.id })),
+      el("td", { textContent: (b.currency === "coin" ? "🪙 " : "💎 ") + fmtNum(b.price) }),
+      el("td", { textContent: b.items.length + " ürün" }),
+      el("td", {}, el("span", { class: "tag " + (b.published ? "on" : "off"), textContent: b.published ? "kutularda" : "taslak" })),
+      el("td", { class: "dim", textContent: fmtDate(b.updated_at) }),
+      el("td", {}, el("div", { class: "row" },
+        btn("Düzenle", () => { bxLoadEditor(b); window.scrollTo({ top: 0, behavior: "smooth" }); }),
+        btn(b.published ? "Kutulardan kaldır" : "Kutulara koy", async () => {
+          check(await sb.from("shop_boxes").update({ published: !b.published }).eq("id", b.id));
+          say(b.published ? `"${b.name_tr}" kutulardan kaldırıldı (alanların topları kendilerinde kalır).` : `"${b.name_tr}" kutulara kondu.`);
+          loadBoxList(); if (bxEdit && bxEdit.id === b.id) bxLoadEditor({ ...b, published: !b.published });
+        }, b.published ? "small" : "small ok"),
+        btn("Sil", async () => {
+          if (!confirm(`"${b.name_tr}" kutusu silinsin mi? Oyunculardan kalkar; daha önce çıkan toplar/arabalar oyuncularda kalır.`)) return;
+          check(await sb.from("shop_boxes").delete().eq("id", b.id)); if (bxEdit && bxEdit.id === b.id) bxLoadEditor(null);
+          say(`"${b.name_tr}" silindi.`); loadBoxList();
+        }, "small danger"))));
+  }));
+}
+async function loadBoxes() {
+  if (!bxCatalog.length) {
+    try { bxCatalog = await (await fetch("skins.json", { cache: "no-cache" })).json(); }
+    catch (e) { say("Ürün listesi (skins.json) yüklenemedi: " + e.message, true); }
+  }
+  if (bxEdit === null && !bxItems.length) bxLoadEditor(null); else { bxRenderItems(); bxRenderCatalog(); }
+  loadBoxList();
 }
 
 // ---- bildirimler (oyun içi Ayarlar → BİLDİR)
