@@ -156,6 +156,8 @@
       <button data-tab="speeds">Mod hızları</button>
       <button data-tab="feedback">Bildirimler <span id="fbBadge" class="tag ban hidden"></span></button>
       <button data-tab="news">Duyurular</button>
+      <button data-tab="theme">Tema</button>
+      <button data-tab="dpurch">Elmas alımları</button>
       <button data-tab="words">Yasak kelimeler</button>
     </nav>
     <p class="msg" id="msg"></p>
@@ -485,6 +487,41 @@
       </table></div>
     </div>
 
+    <div data-view="theme" class="hidden">
+      <div class="card">
+        <h3 style="margin-top:0">Canlı tema</h3>
+        <p class="dim" style="margin-top:0">Oyunun görünümünü herkes için değiştirir. Oyuncular oyunu açınca ya da oyuna geri dönünce (en geç 1 dk) yeni temayı görür; internet yokken son tema kalır.</p>
+        <div class="row" style="align-items:stretch;gap:14px">
+          <label class="card" style="flex:1;cursor:pointer;margin:0">
+            <input type="radio" name="thMode" value="normal"> <b>Normal tema</b>
+            <p class="dim" style="margin:6px 0 0">Oyunun her zamanki neon görünümü ve müziği.</p>
+          </label>
+          <label class="card" style="flex:1;cursor:pointer;margin:0">
+            <input type="radio" name="thMode" value="xmas"> <b>🎄 Yılbaşı teması</b>
+            <p class="dim" style="margin:6px 0 0">Ana menü karlı: butonların üstü kar, ışık zinciri, "MUTLU YILLAR &lt;yıl&gt;". Klasik modda kar yağar, yol karlı, renkler kırmızı-yeşil. Topun üstünde Noel Baba şapkası. Klasik müziğe zil + yılbaşı melodisi eklenir.</p>
+          </label>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <label class="dim">Yıl: <input type="number" id="thYear" min="2000" max="2100" style="width:110px"></label>
+          <span class="grow"></span>
+          <span class="dim" id="thInfo"></span>
+          <button id="thSave" class="ok">Kaydet ve uygula</button>
+        </div>
+      </div>
+    </div>
+
+    <div data-view="dpurch" class="hidden">
+      <div class="card">
+        <h3 style="margin-top:0">Elmas satın alımları</h3>
+        <p class="dim" style="margin-top:0">Mağazadan (Google Play / App Store) onaylanan elmas paketleri. Oyun her alımı işlem numarasıyla bir kez kaydeder; internet yoksa sonra gönderir. Bu kayıt 1.8.1 ve sonraki sürümlerden itibaren tutulur.</p>
+        <div class="row" id="dpSummary"></div>
+      </div>
+      <div class="card tablewrap"><table>
+        <thead><tr><th>Tarih</th><th>Oyuncu</th><th>Paket</th><th>Elmas</th><th>Platform</th><th>İşlem no</th></tr></thead>
+        <tbody id="dpList"></tbody>
+      </table></div>
+    </div>
+
     <div data-view="words" class="hidden">
       <div class="card">
         <p class="dim" style="margin-top:0">Oyuncu adlarında geçemeyecek kelimeler (küçük harf, Türkçe karakter yerine i/s/g/u/o/c). Boşluk, nokta ve 0/1/3/4/5/7 hileleri otomatik yakalanır.</p>
@@ -589,7 +626,7 @@ function show(tab, keepMsg = false) {
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll("[data-view]").forEach((v) => v.classList.toggle("hidden", v.dataset.view !== tab));
   if (!keepMsg) say("");
-  ({ dash: loadStats, players: loadPlayers, tlog: loadTradeLog, board: loadBoard, reports: loadReports, msgs: loadMsgs, gifts: loadGifts, boxes: loadBoxes, dontenter: loadDontEnter, speeds: loadSpeeds, feedback: loadFeedback, news: loadNews, words: loadWords })[tab]();
+  ({ dash: loadStats, players: loadPlayers, tlog: loadTradeLog, board: loadBoard, reports: loadReports, msgs: loadMsgs, gifts: loadGifts, boxes: loadBoxes, dontenter: loadDontEnter, speeds: loadSpeeds, feedback: loadFeedback, news: loadNews, theme: loadTheme, dpurch: loadPurchases, words: loadWords })[tab]();
 }
 
 // ---- özet
@@ -974,6 +1011,45 @@ $("nSave").onclick = async () => {
   editNews(null);
   loadNews();
 };
+
+// ---- canlı tema
+async function loadTheme() {
+  const rows = check(await sb.from("live_theme").select("theme,year,updated_at").eq("id", 1));
+  const t = rows[0] || { theme: "normal", year: new Date().getFullYear() + 1 };
+  document.querySelectorAll('input[name="thMode"]').forEach((r) => r.checked = r.value === t.theme);
+  $("thYear").value = t.year;
+  $("thInfo").textContent = t.updated_at ? "Şu an: " + (t.theme === "xmas" ? "Yılbaşı " + t.year : "Normal") + " · " + fmtDate(t.updated_at) : "";
+}
+$("thSave").onclick = async () => {
+  const mode = document.querySelector('input[name="thMode"]:checked')?.value || "normal";
+  const year = parseInt($("thYear").value, 10);
+  if (!(year >= 2000 && year <= 2100)) return say("Yıl 2000–2100 arasında olmalı.", true);
+  check(await sb.from("live_theme").update({ theme: mode, year, updated_at: new Date().toISOString() }).eq("id", 1));
+  say(mode === "xmas" ? "Yılbaşı teması (" + year + ") açıldı. Oyuncular en geç 1 dk içinde görür." : "Normal temaya dönüldü.");
+  loadTheme();
+};
+
+// ---- elmas satın alımları
+async function loadPurchases() {
+  const rows = check(await sb.from("diamond_purchases")
+    .select("created_at,product_id,diamonds,platform,transaction_id,player_id,players(nickname,public_id)")
+    .order("created_at", { ascending: false }).limit(300));
+  const total = rows.reduce((a, r) => a + r.diamonds, 0);
+  const buyers = new Set(rows.map((r) => r.player_id)).size;
+  $("dpSummary").replaceChildren(
+    el("span", { class: "tag on", textContent: rows.length + " alım" }),
+    el("span", { class: "tag on", textContent: buyers + " oyuncu" }),
+    el("span", { class: "tag on", textContent: total.toLocaleString("tr-TR") + " elmas" }));
+  $("dpList").replaceChildren(...rows.map((r) => el("tr", {},
+    el("td", { class: "dim", textContent: fmtDate(r.created_at) }),
+    el("td", {}, el("b", { textContent: r.players?.nickname || "—" }), " ", el("span", { class: "dim", textContent: r.players?.public_id || "" })),
+    el("td", { textContent: r.product_id }),
+    el("td", {}, el("b", { textContent: "💎 " + r.diamonds.toLocaleString("tr-TR") })),
+    el("td", { class: "dim", textContent: r.platform || "—" }),
+    el("td", { class: "dim", style: "max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap", title: r.transaction_id, textContent: r.transaction_id }),
+  )));
+  if (!rows.length) $("dpList").replaceChildren(el("tr", {}, el("td", { colSpan: 6, class: "dim", textContent: "Henüz kayıtlı elmas alımı yok." })));
+}
 
 // ---- yasak kelimeler
 async function loadWords() {
