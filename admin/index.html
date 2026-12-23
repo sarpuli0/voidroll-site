@@ -375,7 +375,7 @@
         <div class="row">
           <input id="bxSearch" class="grow" placeholder="Ara: top adı (İngilizce, ör. Lion), açıklama (ör. kral) ya da kimlik (car_)">
           <select id="bxFilter">
-            <option value="">Hepsi</option><option value="car">Sadece arabalar</option><option value="ball">Sadece toplar</option>
+            <option value="">Hepsi</option><option value="car">Sadece arabalar</option><option value="ball">Sadece toplar</option><option value="road">Sadece yollar</option><option value="profile">Sadece profiller</option>
           </select>
         </div>
         <div id="bxCatalog" class="row" style="margin-top:8px;max-height:260px;overflow:auto;align-items:flex-start"></div>
@@ -753,7 +753,8 @@ async function manageDialog(p) {
       btn("Mesaj gönder", go(() => messageDialog(p))),
       btn(p.ads_free ? "Reklamları aç" : "Reklamsız yap", go(() => toggleAdsFree(p)), p.ads_free ? "small" : "small ok"))),
     el("div", { class: "grp" }, el("h4", { textContent: "Ekonomi ve oyun" }), el("div", { class: "row" },
-      btn("💎 Elmas gönder", go(() => diamondDialog(p)), "small ok"),
+      btn("💎 Elmas gönder", go(() => grantDialog(p, "diamond")), "small ok"),
+      btn("🪙 Coin gönder", go(() => grantDialog(p, "coin")), "small ok"),
       btn("Envanter", go(() => inventoryDialog(p))),
       btn("Özel top hediye", go(() => { show("gifts"); $("gTo").value = p.public_id || ""; })),
       btn("Skorlar", go(() => scoresDialog(p))),
@@ -855,25 +856,31 @@ function messageDialog(p) {
   });
 }
 
-// ---- panelden elmas gönder: oyuncu oyunu açınca (ya da öne getirince) "ELMAS GELDİ!" görür
-async function diamondDialog(p) {
-  const amount = el("input", { type: "number", min: 1, max: 1000000, value: 100, style: "width:160px" });
+// ---- panelden elmas / coin gönder: oyuncu oyunu açınca (ya da öne getirince) "GELDİ!" penceresini görür
+const GRANT = {
+  diamond: { icon: "💎", name: "elmas", max: 1000000, quick: [100, 250, 500, 1000, 2500], rpc: "admin_send_diamonds", table: "diamond_grants", cols: "amount,note,created_at,claimed_at", sql: "015_diamond_grants.sql" },
+  coin: { icon: "🪙", name: "coin", max: 10000000, quick: [1000, 2500, 5000, 10000, 50000], rpc: "admin_send_coins", table: "coin_grants", cols: "amount:coins,note:partner,created_at,claimed_at", sql: "026_roads_profiles_coins.sql" },
+};
+async function grantDialog(p, kind) {
+  const g = GRANT[kind];
+  const amount = el("input", { type: "number", min: 1, max: g.max, value: g.quick[0], style: "width:160px" });
   const note = el("input", { placeholder: "Not (oyuncu görür, isteğe bağlı) — ör. Turnuva ödülün!", maxLength: 200, style: "width:100%" });
-  const quick = el("div", { class: "row" }, ...[100, 250, 500, 1000, 2500].map((n) => btn(String(n), () => { amount.value = n; }, "small")));
+  const quick = el("div", { class: "row" }, ...g.quick.map((n) => btn(fmtNum(n), () => { amount.value = n; }, "small")));
   const hist = el("div", { class: "dim", style: "font-size:13px;margin-top:10px", textContent: "Geçmiş yükleniyor…" });
-  modal(`💎 "${p.nickname}" adlı oyuncuya elmas`, [el("label", { textContent: "Adet" }), el("div", { class: "row" }, amount, quick),
+  modal(`${g.icon} "${p.nickname}" adlı oyuncuya ${g.name}`, [el("label", { textContent: "Adet" }), el("div", { class: "row" }, amount, quick),
     el("label", { textContent: "Not" }), note, hist], "Gönder", async () => {
     const n = Math.floor(Number(amount.value));
-    if (!(n >= 1 && n <= 1000000)) { alert("Adet 1 ile 1.000.000 arasında olmalı."); return false; }
-    if (!confirm(`"${p.nickname}" (${p.public_id || ""}) oyuncusuna ${fmtNum(n)} elmas gönderilsin mi?`)) return false;
-    const res = await sb.rpc("admin_send_diamonds", { p_player: p.id, p_amount: n, p_note: note.value.trim() });
-    if (res.error) { say("Elmas gönderilemedi: " + res.error.message + " (015_diamond_grants.sql çalıştırıldı mı?)", true); return false; }
-    if (!res.data?.ok) { say("Elmas gönderilemedi: " + (res.data?.error || "?"), true); return false; }
-    say(`${fmtNum(n)} elmas "${p.nickname}" adlı oyuncuya gönderildi. Oyunu açınca (ya da öne getirince) hesabına eklenir.`);
+    if (!(n >= 1 && n <= g.max)) { alert(`Adet 1 ile ${fmtNum(g.max)} arasında olmalı.`); return false; }
+    if (!confirm(`"${p.nickname}" (${p.public_id || ""}) oyuncusuna ${fmtNum(n)} ${g.name} gönderilsin mi?`)) return false;
+    const res = await sb.rpc(g.rpc, { p_player: p.id, p_amount: n, p_note: note.value.trim() });
+    if (res.error || !res.data?.ok) { say(`Gönderilemedi: ${res.error ? res.error.message + ` (${g.sql} çalıştırıldı mı?)` : res.data?.error || "?"}`, true); return false; }
+    say(`${fmtNum(n)} ${g.name} "${p.nickname}" adlı oyuncuya gönderildi. Oyunu açınca (ya da öne getirince) hesabına eklenir.`);
   });
-  const r = await sb.from("diamond_grants").select("amount,note,created_at,claimed_at").eq("player_id", p.id).order("created_at", { ascending: false }).limit(10);
-  if (r.error) { hist.textContent = "Geçmiş okunamadı (015_diamond_grants.sql çalıştırıldı mı?)"; return; }
-  hist.textContent = r.data.length ? "Son gönderilenler: " + r.data.map((g) => `${fmtNum(g.amount)} (${fmtDate(g.created_at)}, ${g.claimed_at ? "alındı" : "bekliyor"})`).join(" · ") : "Bu oyuncuya daha önce elmas gönderilmedi.";
+  let q = sb.from(g.table).select(g.cols).eq("player_id", p.id);
+  if (kind === "coin") q = q.eq("reason", "admin"); // davet ödülleri listede görünmesin
+  const r = await q.order("created_at", { ascending: false }).limit(10);
+  if (r.error) { hist.textContent = `Geçmiş okunamadı (${g.sql} çalıştırıldı mı?)`; return; }
+  hist.textContent = r.data.length ? "Son gönderilenler: " + r.data.map((x) => `${fmtNum(x.amount)} (${fmtDate(x.created_at)}, ${x.claimed_at ? "alındı" : "bekliyor"})`).join(" · ") : `Bu oyuncuya daha önce ${g.name} gönderilmedi.`;
 }
 
 // ---- mesajlar sekmesi (herkese / kişiye özel)
@@ -1526,7 +1533,7 @@ function bxSlug(name) {
 }
 function bxIcon(c) {
   const d = el("span", { title: c ? c.id : "?" });
-  d.style.cssText = `display:inline-block;width:26px;height:${c && c.car ? 16 : 26}px;border-radius:${c && c.car ? "6px" : "50%"};background:${c ? c.color : "#444"};border:3px solid ${c ? c.rim : "#666"};vertical-align:middle`;
+  d.style.cssText = `display:inline-block;width:26px;height:${c && c.car ? 16 : 26}px;border-radius:${c && (c.car || c.kind === "road" || c.kind === "profile") ? "6px" : "50%"};background:${c ? c.color : "#444"};border:3px solid ${c ? c.rim : "#666"};vertical-align:middle`;
   return d;
 }
 function bxTotal() { return Math.round(bxItems.reduce((a, it) => a + Number(it.weight || 0), 0) * 100) / 100; }
@@ -1544,7 +1551,7 @@ function bxRenderItems() {
       on: { input: () => { it.weight = Number(w.value); bxRenderTotalOnly(); } } });
     return el("tr", {},
       el("td", {}, bxIcon(c)),
-      el("td", {}, el("b", { textContent: c ? c.name : it.skin_id }), el("div", { class: c ? "dim" : "err", style: "font-size:12px", textContent: c ? `${it.skin_id} · oyunda ${RARITY[c.rarity]}${c.car ? " · araba" : ""}` : "oyunda yok!" })),
+      el("td", {}, el("b", { textContent: c ? c.name : it.skin_id }), el("div", { class: c ? "dim" : "err", style: "font-size:12px", textContent: c ? `${it.skin_id} · oyunda ${RARITY[c.rarity]}${{ car: " · araba", road: " · yol", profile: " · profil" }[c.kind] || ""}` : "oyunda yok!" })),
       el("td", {}, sel),
       el("td", {}, w, " %"),
       el("td", {}, btn("Çıkar", () => { bxItems.splice(i, 1); bxRenderItems(); bxRenderCatalog(); })));
@@ -1558,7 +1565,7 @@ function bxRenderTotalOnly() {
 function bxRenderCatalog() {
   const q = $("bxSearch").value.trim().toLowerCase(), f = $("bxFilter").value;
   const inBox = new Set(bxItems.map((it) => it.skin_id));
-  const list = bxCatalog.filter((c) => !inBox.has(c.id) && (!f || (f === "car") === c.car)
+  const list = bxCatalog.filter((c) => !inBox.has(c.id) && (!f || f === (c.kind || (c.car ? "car" : "ball")))
     && (!q || c.name.toLowerCase().includes(q) || c.id.includes(q) || (c.tr || "").toLocaleLowerCase("tr").includes(q))).slice(0, 150);
   $("bxCatalog").replaceChildren(...list.map((c) => {
     const b = el("button", { class: "small", title: c.id, on: { click: () => {
