@@ -152,6 +152,7 @@
       <button data-tab="msgs">Mesajlar</button>
       <button data-tab="gifts">Özel Top</button>
       <button data-tab="boxes">Kutu Üret</button>
+      <button data-tab="prices">Kutu Fiyatları</button>
       <button data-tab="dontenter">Sakın Girme!</button>
       <button data-tab="speeds">Mod hızları</button>
       <button data-tab="feedback">Bildirimler <span id="fbBadge" class="tag ban hidden"></span></button>
@@ -458,6 +459,17 @@
       </div>
     </div>
 
+    <div data-view="prices" class="hidden">
+      <div class="card">
+        <div class="row"><h3 style="margin:0">Kutu fiyatları ve indirim</h3><span class="grow"></span><button id="prLoad" class="small">Yenile</button></div>
+        <p class="dim">Normal fiyatı değiştir ya da indirim yüzdesi gir; oyuncunun ödeyeceği fiyat yanında görünür. <b>Kaydet</b> deyince oyuncular oyunu açınca ya da KUTULAR ekranına girince yeni fiyatı görür. İndirimli kutunun üstünde "%… İNDİRİM" etiketi çıkar. Bu ayarı yalnızca bu özelliği içeren oyun sürümleri tanır; eski sürümlerde eski fiyat kalır.</p>
+        <div class="tablewrap"><table>
+          <thead><tr><th>Kutu</th><th>Normal fiyat</th><th>İndirim %</th><th>Oyuncu öder</th><th></th></tr></thead>
+          <tbody id="prList"></tbody>
+        </table></div>
+      </div>
+    </div>
+
     <div data-view="feedback" class="hidden">
       <div class="card row">
         <select id="fbStatus"><option value="open">Yeni + okundu</option><option value="new">Sadece yeni</option><option value="resolved">Çözülenler</option><option value="all">Tümü</option></select>
@@ -626,7 +638,7 @@ function show(tab, keepMsg = false) {
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll("[data-view]").forEach((v) => v.classList.toggle("hidden", v.dataset.view !== tab));
   if (!keepMsg) say("");
-  ({ dash: loadStats, players: loadPlayers, tlog: loadTradeLog, board: loadBoard, reports: loadReports, msgs: loadMsgs, gifts: loadGifts, boxes: loadBoxes, dontenter: loadDontEnter, speeds: loadSpeeds, feedback: loadFeedback, news: loadNews, theme: loadTheme, dpurch: loadPurchases, words: loadWords })[tab]();
+  ({ dash: loadStats, players: loadPlayers, tlog: loadTradeLog, board: loadBoard, reports: loadReports, msgs: loadMsgs, gifts: loadGifts, boxes: loadBoxes, prices: loadPrices, dontenter: loadDontEnter, speeds: loadSpeeds, feedback: loadFeedback, news: loadNews, theme: loadTheme, dpurch: loadPurchases, words: loadWords })[tab]();
 }
 
 // ---- özet
@@ -1663,6 +1675,60 @@ async function loadBoxes() {
   if (bxEdit === null && !bxItems.length) bxLoadEditor(null); else { bxRenderItems(); bxRenderCatalog(); }
   loadBoxList();
 }
+
+// ---- kutu fiyatları (028_box_prices.sql). Sabit kutuların varsayılanı boxes.json'dan (gen_catalog.mjs),
+// panel kutularının normal fiyatı shop_boxes'tan gelir; indirim hepsinde box_prices'tadır.
+let prDefaults = null;
+const prFinal = (base, pct) => Math.max(1, Math.floor((base * (100 - pct) + 50) / 100));   // Rewards.discounted ile aynı
+async function loadPrices() {
+  const fail = (t) => $("prList").replaceChildren(el("tr", {}, el("td", { colSpan: 5, class: "err", textContent: t })));
+  if (!prDefaults) {
+    try { const r = await fetch("boxes.json", { cache: "no-cache" }); if (!r.ok) throw new Error(r.status); prDefaults = await r.json(); }
+    catch (e) { return fail("Kutu listesi (boxes.json) yüklenemedi: " + e.message); }
+  }
+  const [ov, sh] = await Promise.all([sb.from("box_prices").select("id,price,discount"),
+    sb.from("shop_boxes").select("id,name_tr,currency,price,accent,published").order("sort_order")]);
+  if (ov.error) return fail("Fiyat ayarı için 028_box_prices.sql dosyasını Supabase'de çalıştır. (" + ov.error.message + ")");
+  if (sh.error) return fail("Panel kutuları okunamadı: " + sh.error.message);
+  const set = Object.fromEntries(ov.data.map((r) => [r.id, r]));
+  const rows = [...prDefaults, ...sh.data.map((b) => ({ id: b.id, name: b.name_tr, currency: b.currency, price: b.price, discount: 0, accent: b.accent, panel: true, draft: !b.published }))];
+  $("prList").replaceChildren(...rows.map((b) => prRow(b, set[b.id])));
+}
+function prRow(b, o) {
+  const cur = b.currency === "coin" ? "🪙 " : "💎 ";
+  const price = el("input", { type: "number", min: 1, max: 10000000, step: 1, value: (!b.panel && o && o.price) || b.price, style: "width:120px" });
+  const pct = el("input", { type: "number", min: 0, max: 90, step: 1, value: o ? o.discount : b.discount, style: "width:80px" });
+  price.setAttribute("aria-label", b.name + " normal fiyat"); pct.setAttribute("aria-label", b.name + " indirim yüzdesi");
+  const out = el("b"), tag = el("span", { class: "tag on", style: "margin-left:6px" });
+  const read = () => {
+    const p = Number(price.value), d = pct.value.trim() === "" ? 0 : Number(pct.value);
+    return Number.isInteger(p) && p >= 1 && p <= 10000000 && Number.isInteger(d) && d >= 0 && d <= 90 ? { p, d } : null;
+  };
+  const draw = () => {
+    const v = read();
+    out.textContent = v ? cur + fmtNum(prFinal(v.p, v.d)) : "—";
+    tag.textContent = v && v.d ? "%" + v.d + " indirim" : ""; tag.classList.toggle("hidden", !(v && v.d));
+  };
+  price.oninput = pct.oninput = draw; draw();
+  const save = async () => {
+    const v = read();
+    if (!v) return say("Fiyat 1 veya daha büyük tam sayı, indirim 0–90 arası tam sayı olmalı.", true);
+    if (b.panel && v.p !== b.price) check(await sb.from("shop_boxes").update({ price: v.p }).eq("id", b.id));
+    check(await sb.from("box_prices").upsert({ id: b.id, price: b.panel ? null : v.p, discount: v.d, updated_at: new Date().toISOString() }));
+    await loadPrices();
+    say(`"${b.name}" artık ${cur}${fmtNum(prFinal(v.p, v.d))}${v.d ? ` (%${v.d} indirimli)` : ""}.`);
+  };
+  return el("tr", {},
+    el("td", {}, el("b", { textContent: b.name }), el("div", { class: "dim", style: "font-size:12px", textContent: b.id + (b.panel ? " · panel kutusu" : "") + (b.draft ? " · taslak" : "") })),
+    el("td", {}, cur, price), el("td", {}, pct), el("td", {}, out, tag),
+    el("td", {}, el("div", { class: "row" }, btn("Kaydet", save, "small ok"),
+      btn("İndirimi kaldır", () => { pct.value = 0; draw(); return save(); }),
+      b.panel || !o ? "" : btn("Varsayılana dön", async () => {
+        if (!confirm(`"${b.name}" oyundaki varsayılan fiyatına dönsün mü? (${cur}${fmtNum(prFinal(b.price, b.discount))})`)) return;
+        check(await sb.from("box_prices").delete().eq("id", b.id)); await loadPrices(); say(`"${b.name}" varsayılan fiyatına döndü.`);
+      }))));
+}
+$("prLoad").onclick = loadPrices;
 
 // ---- bildirimler (oyun içi Ayarlar → BİLDİR)
 const FB_CAT = { bug: "Hata", feedback: "Görüş", suggestion: "Öneri" };
