@@ -461,10 +461,11 @@
 
     <div data-view="prices" class="hidden">
       <div class="card">
-        <div class="row"><h3 style="margin:0">Kutu fiyatları ve indirim</h3><span class="grow"></span><button id="prLoad" class="small">Yenile</button></div>
+        <div class="row"><h3 style="margin:0">Kutular: aktif / pasif, fiyat ve indirim</h3><span class="grow"></span><button id="prLoad" class="small">Yenile</button></div>
         <p class="dim">Normal fiyatı değiştir ya da indirim yüzdesi gir; oyuncunun ödeyeceği fiyat yanında görünür. <b>Kaydet</b> deyince oyuncular oyunu açınca ya da KUTULAR ekranına girince yeni fiyatı görür. İndirimli kutunun üstünde "%… İNDİRİM" etiketi çıkar. Bu ayarı yalnızca bu özelliği içeren oyun sürümleri tanır; eski sürümlerde eski fiyat kalır.</p>
+        <p class="dim"><b>Pasif yap</b> kasayı yayından kaldırır: KASALAR ekranı açık olan oyuncuda da en geç 15 saniye içinde kaybolur ve satın alınamaz. Oyuncuların daha önce aldığı eşyalar kendilerinde kalır. <b>Aktif yap</b> aynı fiyatla geri getirir. Aktif/pasif ayarını 1.11.0 ve sonrası tanır; daha eski sürümlerde yalnız panelde üretilen kutular kaybolur.</p>
         <div class="tablewrap"><table>
-          <thead><tr><th>Kutu</th><th>Normal fiyat</th><th>İndirim %</th><th>Oyuncu öder</th><th></th></tr></thead>
+          <thead><tr><th>Kutu</th><th>Normal fiyat</th><th>İndirim %</th><th>Oyuncu öder</th><th>Durum</th><th></th></tr></thead>
           <tbody id="prList"></tbody>
         </table></div>
       </div>
@@ -1681,12 +1682,12 @@ async function loadBoxes() {
 let prDefaults = null;
 const prFinal = (base, pct) => Math.max(1, Math.floor((base * (100 - pct) + 50) / 100));   // Rewards.discounted ile aynı
 async function loadPrices() {
-  const fail = (t) => $("prList").replaceChildren(el("tr", {}, el("td", { colSpan: 5, class: "err", textContent: t })));
+  const fail = (t) => $("prList").replaceChildren(el("tr", {}, el("td", { colSpan: 6, class: "err", textContent: t })));
   if (!prDefaults) {
     try { const r = await fetch("boxes.json", { cache: "no-cache" }); if (!r.ok) throw new Error(r.status); prDefaults = await r.json(); }
     catch (e) { return fail("Kutu listesi (boxes.json) yüklenemedi: " + e.message); }
   }
-  const [ov, sh] = await Promise.all([sb.from("box_prices").select("id,price,discount"),
+  const [ov, sh] = await Promise.all([sb.from("box_prices").select("*"),
     sb.from("shop_boxes").select("id,name_tr,currency,price,accent,published").order("sort_order")]);
   if (ov.error) return fail("Fiyat ayarı için 028_box_prices.sql dosyasını Supabase'de çalıştır. (" + ov.error.message + ")");
   if (sh.error) return fail("Panel kutuları okunamadı: " + sh.error.message);
@@ -1718,14 +1719,31 @@ function prRow(b, o) {
     await loadPrices();
     say(`"${b.name}" artık ${cur}${fmtNum(prFinal(v.p, v.d))}${v.d ? ` (%${v.d} indirimli)` : ""}.`);
   };
-  return el("tr", {},
+  // Panel kutusunun yayını shop_boxes.published, sabit kasanınki box_prices.enabled (032)
+  const active = b.panel ? !b.draft : !(o && o.enabled === false);
+  const toggle = async () => {
+    if (active && !confirm(`"${b.name}" yayından kaldırılsın mı? Oyuncular bu kasayı göremez ve alamaz; aldıkları eşyalar kendilerinde kalır.`)) return;
+    if (b.panel) check(await sb.from("shop_boxes").update({ published: !active }).eq("id", b.id));
+    else {
+      const row = { id: b.id, enabled: !active, updated_at: new Date().toISOString() };
+      if (!o) row.discount = b.discount;   // yeni satır oyundaki hazır indirimi sıfırlamasın
+      check(await sb.from("box_prices").upsert(row));
+    }
+    await loadPrices();
+    say(active ? `"${b.name}" pasif: oyundan kaldırıldı.` : `"${b.name}" aktif: yeniden satışta.`);
+  };
+  return el("tr", active ? {} : { style: "opacity:.65" },
     el("td", {}, el("b", { textContent: b.name }), el("div", { class: "dim", style: "font-size:12px", textContent: b.id + (b.panel ? " · panel kutusu" : "") + (b.draft ? " · taslak" : "") })),
     el("td", {}, cur, price), el("td", {}, pct), el("td", {}, out, tag),
-    el("td", {}, el("div", { class: "row" }, btn("Kaydet", save, "small ok"),
+    el("td", {}, el("span", { class: "tag " + (active ? "on" : "off"), textContent: active ? "aktif" : "pasif" })),
+    el("td", {}, el("div", { class: "row" }, btn(active ? "Pasif yap" : "Aktif yap", toggle, active ? "small danger" : "small ok"), btn("Kaydet", save, "small ok"),
       btn("İndirimi kaldır", () => { pct.value = 0; draw(); return save(); }),
       b.panel || !o ? "" : btn("Varsayılana dön", async () => {
         if (!confirm(`"${b.name}" oyundaki varsayılan fiyatına dönsün mü? (${cur}${fmtNum(prFinal(b.price, b.discount))})`)) return;
-        check(await sb.from("box_prices").delete().eq("id", b.id)); await loadPrices(); say(`"${b.name}" varsayılan fiyatına döndü.`);
+        // Pasif kasa fiyatı sıfırlanınca kendiliğinden yayına dönmesin
+        check(active ? await sb.from("box_prices").delete().eq("id", b.id)
+                     : await sb.from("box_prices").update({ price: null, discount: b.discount }).eq("id", b.id));
+        await loadPrices(); say(`"${b.name}" varsayılan fiyatına döndü.`);
       }))));
 }
 $("prLoad").onclick = loadPrices;
