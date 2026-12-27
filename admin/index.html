@@ -766,6 +766,7 @@ async function manageDialog(p) {
       btn("Mesaj gönder", go(() => messageDialog(p))),
       btn(p.ads_free ? "Reklamları aç" : "Reklamsız yap", go(() => toggleAdsFree(p)), p.ads_free ? "small" : "small ok"))),
     el("div", { class: "grp" }, el("h4", { textContent: "Ekonomi ve oyun" }), el("div", { class: "row" },
+      btn("⭐ Seviye ver", go(() => levelDialog(p)), "small ok"),
       btn("💎 Elmas gönder", go(() => grantDialog(p, "diamond")), "small ok"),
       btn("🪙 Coin gönder", go(() => grantDialog(p, "coin")), "small ok"),
       btn("Envanter", go(() => inventoryDialog(p))),
@@ -894,6 +895,31 @@ async function grantDialog(p, kind) {
   const r = await q.order("created_at", { ascending: false }).limit(10);
   if (r.error) { hist.textContent = `Geçmiş okunamadı (${g.sql} çalıştırıldı mı?)`; return; }
   hist.textContent = r.data.length ? "Son gönderilenler: " + r.data.map((x) => `${fmtNum(x.amount)} (${fmtDate(x.created_at)}, ${x.claimed_at ? "alındı" : "bekliyor"})`).join(" · ") : `Bu oyuncuya daha önce ${g.name} gönderilmedi.`;
+}
+
+// ---- seviye: girilen sayı kadar seviyenin XP'si eklenir (eksi sayı düşürür)
+const lvXp = (n) => 100 * (n - 1) + 6 * (n - 1) * (n - 2);
+async function levelDialog(p) {
+  const r = await sb.from("player_levels").select("level,xp").eq("player_id", p.id).maybeSingle();
+  if (r.error) return say(`Seviye okunamadı: ${r.error.message} (034_levels.sql çalıştırıldı mı?)`, true);
+  const cur = r.data?.level ?? 1;
+  const n = el("input", { type: "number", min: -499, max: 499, value: 5, style: "width:120px" });
+  const out = el("div", { style: "margin-top:10px" });
+  const target = () => Math.min(Math.max(cur + Math.trunc(Number(n.value) || 0), 1), 500);
+  const show = () => { const t = target(); out.textContent = `LVL ${cur} → LVL ${t}  (${t >= cur ? "+" : "−"}yaklaşık ${fmtNum(Math.abs(lvXp(t) - lvXp(cur)))} XP)`; };
+  n.oninput = show; show();
+  modal(`⭐ "${p.nickname}" adlı oyuncuya seviye`, [
+    el("p", { class: "dim", style: "margin-top:0", textContent: `Şu an: LVL ${cur} · ${fmtNum(r.data?.xp ?? 0)} XP. Yazdığın sayı kadar seviye, oyuncu o XP'yi kazanmış gibi eklenir. En çok 500. Eksi sayı seviyeyi düşürür.` }),
+    el("label", { textContent: "Kaç seviye eklensin?" }),
+    el("div", { class: "row" }, n, ...[1, 5, 10, 25, 50, 100].map((v) => btn("+" + v, () => { n.value = v; show(); }, "small"))), out,
+  ], "Ekle", async () => {
+    const v = Number(n.value);
+    if (!Number.isInteger(v) || v === 0 || Math.abs(v) > 499) { alert("−499 ile 499 arasında, 0 olmayan tam sayı yaz."); return false; }
+    if (!confirm(`"${p.nickname}" (${p.public_id || ""}) LVL ${cur} → LVL ${target()} olsun mu?`)) return false;
+    const res = await sb.rpc("admin_add_levels", { p_player: p.id, p_levels: v });
+    if (res.error || !res.data?.ok) { say(`Seviye verilemedi: ${res.error?.message || res.data?.error || "?"}`, true); return false; }
+    say(`"${p.nickname}" artık LVL ${res.data.level}. Oyunu açınca (ya da öne getirince) görür.`);
+  });
 }
 
 // ---- mesajlar sekmesi (herkese / kişiye özel)
