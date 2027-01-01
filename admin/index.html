@@ -464,8 +464,9 @@
         <div class="row"><h3 style="margin:0">Kutular: aktif / pasif, fiyat ve indirim</h3><span class="grow"></span><button id="prLoad" class="small">Yenile</button></div>
         <p class="dim">Normal fiyatı değiştir ya da indirim yüzdesi gir; oyuncunun ödeyeceği fiyat yanında görünür. <b>Kaydet</b> deyince oyuncular oyunu açınca ya da KUTULAR ekranına girince yeni fiyatı görür. İndirimli kutunun üstünde "%… İNDİRİM" etiketi çıkar. Bu ayarı yalnızca bu özelliği içeren oyun sürümleri tanır; eski sürümlerde eski fiyat kalır.</p>
         <p class="dim"><b>Pasif yap</b> kasayı yayından kaldırır: KASALAR ekranı açık olan oyuncuda da en geç 15 saniye içinde kaybolur ve satın alınamaz. Oyuncuların daha önce aldığı eşyalar kendilerinde kalır. <b>Aktif yap</b> aynı fiyatla geri getirir. Aktif/pasif ayarını 1.11.0 ve sonrası tanır; daha eski sürümlerde yalnız panelde üretilen kutular kaybolur.</p>
+        <p class="dim"><b>Süre</b> (isteğe bağlı): gün ya da saat yazıp <b>Süreyi başlat</b> de. Kasa hemen satışa çıkar, oyunda geri sayım görünür ve süre bitince kendiliğinden pasif olur. Süre işlerken yeni süre yazarsan sayım o andan yeniden başlar. <b>Süreyi kaldır</b> kasayı süresiz satışta bırakır. Geri sayımı 2.0.0 ve sonrası gösterir. <b>Yılbaşı Kasası</b> sen süresini başlatana kadar oyunda görünmez.</p>
         <div class="tablewrap"><table>
-          <thead><tr><th>Kutu</th><th>Normal fiyat</th><th>İndirim %</th><th>Oyuncu öder</th><th>Durum</th><th></th></tr></thead>
+          <thead><tr><th>Kutu</th><th>Normal fiyat</th><th>İndirim %</th><th>Oyuncu öder</th><th>Durum</th><th>Süre</th><th></th></tr></thead>
           <tbody id="prList"></tbody>
         </table></div>
       </div>
@@ -1708,7 +1709,7 @@ async function loadBoxes() {
 let prDefaults = null;
 const prFinal = (base, pct) => Math.max(1, Math.floor((base * (100 - pct) + 50) / 100));   // Rewards.discounted ile aynı
 async function loadPrices() {
-  const fail = (t) => $("prList").replaceChildren(el("tr", {}, el("td", { colSpan: 6, class: "err", textContent: t })));
+  const fail = (t) => $("prList").replaceChildren(el("tr", {}, el("td", { colSpan: 7, class: "err", textContent: t })));
   if (!prDefaults) {
     try { const r = await fetch("boxes.json", { cache: "no-cache" }); if (!r.ok) throw new Error(r.status); prDefaults = await r.json(); }
     catch (e) { return fail("Kutu listesi (boxes.json) yüklenemedi: " + e.message); }
@@ -1721,54 +1722,90 @@ async function loadPrices() {
   const rows = [...prDefaults, ...sh.data.map((b) => ({ id: b.id, name: b.name_tr, currency: b.currency, price: b.price, discount: 0, accent: b.accent, panel: true, draft: !b.published }))];
   $("prList").replaceChildren(...rows.map((b) => prRow(b, set[b.id])));
 }
+const prLeft = (ms) => { const m = Math.max(0, Math.floor(ms / 60000)), d = Math.floor(m / 1440), h = Math.floor(m % 1440 / 60);
+  return d ? `${d} gün ${h} saat` : h ? `${h} saat ${m % 60} dk` : `${m % 60} dk`; };
 function prRow(b, o) {
   const cur = b.currency === "coin" ? "🪙 " : "💎 ";
+  // Hem coin hem elmasla alınan kasa: ikinci fiyat (037)
+  const dia = b.dia ? el("input", { type: "number", min: 1, max: 10000000, step: 1, value: (o && o.price_dia) || b.dia, style: "width:120px" }) : null;
+  if (dia) dia.setAttribute("aria-label", b.name + " elmas fiyatı");
   const price = el("input", { type: "number", min: 1, max: 10000000, step: 1, value: (!b.panel && o && o.price) || b.price, style: "width:120px" });
   const pct = el("input", { type: "number", min: 0, max: 90, step: 1, value: o ? o.discount : b.discount, style: "width:80px" });
   price.setAttribute("aria-label", b.name + " normal fiyat"); pct.setAttribute("aria-label", b.name + " indirim yüzdesi");
   const out = el("b"), tag = el("span", { class: "tag on", style: "margin-left:6px" });
   const read = () => {
     const p = Number(price.value), d = pct.value.trim() === "" ? 0 : Number(pct.value);
-    return Number.isInteger(p) && p >= 1 && p <= 10000000 && Number.isInteger(d) && d >= 0 && d <= 90 ? { p, d } : null;
+    const q = dia ? Number(dia.value) : 1;
+    return Number.isInteger(p) && p >= 1 && p <= 10000000 && Number.isInteger(q) && q >= 1 && q <= 10000000 && Number.isInteger(d) && d >= 0 && d <= 90 ? { p, d, q } : null;
   };
   const draw = () => {
     const v = read();
-    out.textContent = v ? cur + fmtNum(prFinal(v.p, v.d)) : "—";
+    out.textContent = v ? cur + fmtNum(prFinal(v.p, v.d)) + (dia ? " veya 💎 " + fmtNum(prFinal(v.q, v.d)) : "") : "—";
     tag.textContent = v && v.d ? "%" + v.d + " indirim" : ""; tag.classList.toggle("hidden", !(v && v.d));
   };
-  price.oninput = pct.oninput = draw; draw();
+  price.oninput = pct.oninput = draw; if (dia) dia.oninput = draw; draw();
   const save = async () => {
     const v = read();
     if (!v) return say("Fiyat 1 veya daha büyük tam sayı, indirim 0–90 arası tam sayı olmalı.", true);
     if (b.panel && v.p !== b.price) check(await sb.from("shop_boxes").update({ price: v.p }).eq("id", b.id));
-    check(await sb.from("box_prices").upsert({ id: b.id, price: b.panel ? null : v.p, discount: v.d, updated_at: new Date().toISOString() }));
+    const row = { id: b.id, price: b.panel ? null : v.p, discount: v.d, updated_at: new Date().toISOString() };
+    if (dia) row.price_dia = v.q;
+    if (b.start && !o) row.enabled = false;   // fiyat kaydetmek, başlatılmamış kasayı satışa çıkarmasın
+    check(await sb.from("box_prices").upsert(row));
     await loadPrices();
-    say(`"${b.name}" artık ${cur}${fmtNum(prFinal(v.p, v.d))}${v.d ? ` (%${v.d} indirimli)` : ""}.`);
+    say(`"${b.name}" artık ${out.textContent}${v.d ? ` (%${v.d} indirimli)` : ""}.`);
   };
   // Panel kutusunun yayını shop_boxes.published, sabit kasanınki box_prices.enabled (032)
-  const active = b.panel ? !b.draft : !(o && o.enabled === false);
+  const ends = o && o.ends_at ? Date.parse(o.ends_at) : 0, expired = ends > 0 && ends <= Date.now();
+  const on = b.panel ? !b.draft : o ? o.enabled !== false : !b.start;
+  const active = on && !expired;
   const toggle = async () => {
     if (active && !confirm(`"${b.name}" yayından kaldırılsın mı? Oyuncular bu kasayı göremez ve alamaz; aldıkları eşyalar kendilerinde kalır.`)) return;
-    if (b.panel) check(await sb.from("shop_boxes").update({ published: !active }).eq("id", b.id));
-    else {
+    if (b.panel) {
+      check(await sb.from("shop_boxes").update({ published: !active }).eq("id", b.id));
+      if (expired) check(await sb.from("box_prices").update({ ends_at: null }).eq("id", b.id));
+    } else {
       const row = { id: b.id, enabled: !active, updated_at: new Date().toISOString() };
       if (!o) row.discount = b.discount;   // yeni satır oyundaki hazır indirimi sıfırlamasın
+      if (expired) row.ends_at = null;     // süresi dolmuş kasa süresiz geri gelir
       check(await sb.from("box_prices").upsert(row));
     }
     await loadPrices();
     say(active ? `"${b.name}" pasif: oyundan kaldırıldı.` : `"${b.name}" aktif: yeniden satışta.`);
   };
+  // Süre (037): bitince oyun kasayı kendiliğinden pasif sayar
+  const dur = el("input", { type: "number", min: 1, max: 365, step: 1, value: 3, style: "width:70px" });
+  const unit = el("select", {}, el("option", { value: "24", textContent: "gün" }), el("option", { value: "1", textContent: "saat" }));
+  dur.setAttribute("aria-label", b.name + " süre"); unit.setAttribute("aria-label", b.name + " süre birimi");
+  const start = async () => {
+    const n = Number(dur.value);
+    if (!Number.isInteger(n) || n < 1 || n > 365) return say("Süre 1–365 arası tam sayı olmalı.", true);
+    const label = `${n} ${unit.value === "24" ? "gün" : "saat"}`;
+    if (!confirm(`"${b.name}" ${label} boyunca satışta kalsın mı? Süre şimdi başlar, bitince kasa kendiliğinden pasif olur.`)) return;
+    const row = { id: b.id, enabled: true, ends_at: new Date(Date.now() + n * Number(unit.value) * 3600000).toISOString(), updated_at: new Date().toISOString() };
+    if (!o) row.discount = b.discount;
+    check(await sb.from("box_prices").upsert(row));
+    if (b.panel && b.draft) check(await sb.from("shop_boxes").update({ published: true }).eq("id", b.id));
+    await loadPrices(); say(`"${b.name}" satışta: ${label} sonra kendiliğinden pasif olacak.`);
+  };
+  const stop = async () => {
+    check(await sb.from("box_prices").update({ ends_at: null }).eq("id", b.id));
+    await loadPrices(); say(`"${b.name}" artık süresiz.`);
+  };
+  const when = ends ? new Date(ends).toLocaleString("tr-TR", { dateStyle: "short", timeStyle: "short" }) : "";
   return el("tr", active ? {} : { style: "opacity:.65" },
     el("td", {}, el("b", { textContent: b.name }), el("div", { class: "dim", style: "font-size:12px", textContent: b.id + (b.panel ? " · panel kutusu" : "") + (b.draft ? " · taslak" : "") })),
-    el("td", {}, cur, price), el("td", {}, pct), el("td", {}, out, tag),
-    el("td", {}, el("span", { class: "tag " + (active ? "on" : "off"), textContent: active ? "aktif" : "pasif" })),
+    el("td", {}, cur, price, ...(dia ? [el("br"), "💎 ", dia] : [])), el("td", {}, pct), el("td", {}, out, tag),
+    el("td", {}, el("span", { class: "tag " + (active ? "on" : "off"), textContent: active ? "aktif" : expired ? "süresi doldu" : b.start && !o ? "başlatılmadı" : "pasif" })),
+    el("td", {}, ends ? el("div", { style: "font-size:13px;margin-bottom:4px" }, el("b", { textContent: expired ? "Bitti" : "Kalan: " + prLeft(ends - Date.now()) }), el("div", { class: "dim", textContent: when })) : "",
+      el("div", { class: "row", style: "flex-wrap:nowrap" }, dur, unit, btn("Süreyi başlat", start, "small")), active && ends ? btn("Süreyi kaldır", stop, "small") : ""),
     el("td", {}, el("div", { class: "row" }, btn(active ? "Pasif yap" : "Aktif yap", toggle, active ? "small danger" : "small ok"), btn("Kaydet", save, "small ok"),
       btn("İndirimi kaldır", () => { pct.value = 0; draw(); return save(); }),
       b.panel || !o ? "" : btn("Varsayılana dön", async () => {
         if (!confirm(`"${b.name}" oyundaki varsayılan fiyatına dönsün mü? (${cur}${fmtNum(prFinal(b.price, b.discount))})`)) return;
         // Pasif kasa fiyatı sıfırlanınca kendiliğinden yayına dönmesin
-        check(active ? await sb.from("box_prices").delete().eq("id", b.id)
-                     : await sb.from("box_prices").update({ price: null, discount: b.discount }).eq("id", b.id));
+        check(active && !ends && !b.start ? await sb.from("box_prices").delete().eq("id", b.id)
+                     : await sb.from("box_prices").update({ price: null, discount: b.discount, ...(dia ? { price_dia: null } : {}) }).eq("id", b.id));
         await loadPrices(); say(`"${b.name}" varsayılan fiyatına döndü.`);
       }))));
 }
