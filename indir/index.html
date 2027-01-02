@@ -56,7 +56,7 @@
     <a class="gp" href="https://play.google.com/store/apps/details?id=com.sertac.voidroll"><img id="google" src="google_tr.png" alt="Google Play'den indirin"></a>
   </div>
   <p class="free" id="free">Ücretsiz indir</p>
-  <div class="row"><img class="ball" src="flag_tr.webp" width="240" height="240" alt=""><img class="ball" src="meme_lol.webp" width="240" height="240" alt=""><img class="car" src="car_interceptor_v12.webp" width="440" height="295" alt=""></div>
+  <div class="row"><img class="ball" id="flag" src="flag_tr.webp" width="240" height="240" alt=""><img class="ball" src="meme_lol.webp" width="240" height="240" alt=""><img class="car" src="car_interceptor_v12.webp" width="440" height="295" alt=""></div>
 </main>
 <footer><a href="../privacy/" id="priv">Gizlilik Politikası</a> · <a href="../" id="help">Destek</a> · © Sarpuli Games<br>
 <span id="legal">Google Play ve Google Play logosu, Google LLC'nin ticari markalarıdır. Apple logosu ve App Store, Apple Inc.'in ticari markalarıdır.</span><br>
@@ -74,6 +74,7 @@ if (!lang.toLowerCase().startsWith("tr")) {
   $("priv").textContent = "Privacy Policy";
   $("help").textContent = "Support";
   $("legal").textContent = "Google Play and the Google Play logo are trademarks of Google LLC. Apple, the Apple logo and App Store are trademarks of Apple Inc.";
+  $("flag").src = "meme_to_the_moon.webp";
   $("apple").src = "apple_en.svg"; $("apple").alt = "Download on the App Store";
   $("google").src = "google_en.png"; $("google").alt = "Get it on Google Play";
 }
