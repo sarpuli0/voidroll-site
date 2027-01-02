@@ -160,8 +160,27 @@
       <button data-tab="theme">Tema</button>
       <button data-tab="dpurch">Elmas alımları</button>
       <button data-tab="words">Yasak kelimeler</button>
+      <button data-tab="modlog">Admin işlemleri</button>
+      <button data-tab="update">Zorunlu güncelleme</button>
     </nav>
     <p class="msg" id="msg"></p>
+
+    <div data-view="modlog" class="hidden">
+      <div class="card">
+        <div class="row"><h3 style="margin:0" class="grow">Oyun içi admin işlemleri</h3><button class="small" id="mlReload">Yenile</button></div>
+        <p class="dim" style="font-size:13px">ADMİN rozetli oyuncuların oyun içinden verdiği ve kaldırdığı cezalar (son 200). Panelden yapılanlar burada görünmez.</p>
+        <div class="tablewrap"><table><thead><tr><th>Zaman</th><th>Admin</th><th>İşlem</th><th>Oyuncu</th><th>Bitiş</th><th>Sebep</th></tr></thead><tbody id="mlRows"></tbody></table></div>
+      </div>
+    </div>
+
+    <div data-view="update" class="hidden">
+      <div class="card">
+        <h3 style="margin-top:0">Zorunlu güncelleme</h3>
+        <p class="dim">Sürümü buradakinden eski olan oyuncu "GÜNCELLEME GEREKLİ" ekranını görür ve mağazaya gider; güncellemeden oynayamaz. 2.1.0 ve sonrası sürümlerde çalışır.</p>
+        <p class="err">Yeni sürümü mağazada YAYINLANDIKTAN sonra gir. Önce girersen oyuncular mağazada bulamadıkları güncellemeyi bekler ve oynayamaz.</p>
+        <div id="upRows"></div>
+      </div>
+    </div>
 
     <div data-view="dash">
       <div class="card hidden" id="susBanner"></div>
@@ -640,7 +659,7 @@ function show(tab, keepMsg = false) {
   document.querySelectorAll("#tabs button").forEach((b) => b.classList.toggle("on", b.dataset.tab === tab));
   document.querySelectorAll("[data-view]").forEach((v) => v.classList.toggle("hidden", v.dataset.view !== tab));
   if (!keepMsg) say("");
-  ({ dash: loadStats, players: loadPlayers, tlog: loadTradeLog, board: loadBoard, reports: loadReports, msgs: loadMsgs, gifts: loadGifts, boxes: loadBoxes, prices: loadPrices, dontenter: loadDontEnter, speeds: loadSpeeds, feedback: loadFeedback, news: loadNews, theme: loadTheme, dpurch: loadPurchases, words: loadWords })[tab]();
+  ({ dash: loadStats, players: loadPlayers, tlog: loadTradeLog, board: loadBoard, reports: loadReports, msgs: loadMsgs, gifts: loadGifts, boxes: loadBoxes, prices: loadPrices, dontenter: loadDontEnter, speeds: loadSpeeds, feedback: loadFeedback, news: loadNews, theme: loadTheme, dpurch: loadPurchases, words: loadWords, modlog: loadModLog, update: loadAppVersions })[tab]();
 }
 
 // ---- özet
@@ -667,7 +686,7 @@ async function loadStats() {
 }
 
 // ---- oyuncular: sade liste; tüm işlemler satıra tıklayınca açılan "Yönet" penceresinde
-const P_COLS = "id,public_id,nickname,platform,banned,banned_until,ban_reason,ads_free,created_at,last_seen,special_badges,scores(mode,score)";
+const P_COLS = "id,public_id,nickname,platform,banned,banned_until,ban_reason,chat_banned,chat_banned_until,chat_ban_reason,ads_free,created_at,last_seen,special_badges,scores(mode,score)";
 const startOfToday = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); };
 function ago(s) {
   if (!s) return "—";
@@ -742,6 +761,7 @@ async function manageDialog(p) {
   const badgeBox = (id, label, desc) => {
     const cb = el("input", { type: "checkbox", checked: (p.special_badges || []).includes(id) });
     cb.onchange = async () => {
+      if (id === "admin" && cb.checked && !confirm(`"${p.nickname}" ADMİN yapılsın mı?\n\nBu rozet gerçek yetki verir: oyun içinden herkese ban ve sohbet banı atabilir, sınırsız map yayınlar, pazara 30 ilan koyar. Rozeti kaldırınca yetkisi hemen biter.`)) { cb.checked = false; return; }
       const set = new Set(p.special_badges || []);
       cb.checked ? set.add(id) : set.delete(id);
       const next = ["admin", "vip"].filter((b) => set.has(b));
@@ -761,7 +781,7 @@ async function manageDialog(p) {
     stats,
     el("div", { class: "dim", style: "font-size:13px", textContent: "En iyi skorlar: " + scores }),
     el("div", { class: "grp" }, el("h4", { textContent: "Rozetler (oyunda profilde görünür)" }),
-      badgeBox("admin", "ADMİN", "kırmızı yönetici rozeti"), badgeBox("vip", "VİP", "turkuaz VİP rozeti")),
+      badgeBox("admin", "ADMİN", "YETKİ verir: oyun içinden ban / sohbet banı, sınırsız map, 30 ilan"), badgeBox("vip", "VİP", "turkuaz VİP rozeti")),
     el("div", { class: "grp" }, el("h4", { textContent: "Hesap" }), el("div", { class: "row" },
       btn("İsim değiştir", go(() => renamePlayer(p))),
       btn("Mesaj gönder", go(() => messageDialog(p))),
@@ -777,6 +797,7 @@ async function manageDialog(p) {
       btn("Moda erişim", go(() => { show("dontenter"); $("deAccTo").value = p.public_id || ""; })))),
     el("div", { class: "grp danger" }, el("h4", { textContent: "Dikkat" }), el("div", { class: "row" },
       banActive(p) ? btn("Banı kaldır", go(() => unban(p)), "small ok") : btn("Banla", go(() => banDialog(p)), "small danger"),
+      chatBanActive(p) ? btn("Sohbet banını kaldır", go(() => chatUnban(p)), "small ok") : btn("Sohbet banı", go(() => banDialog(p, true)), "small danger"),
       btn("Hesabı sil", go(() => deletePlayer(p)), "small danger"))),
   ));
   box.addEventListener("click", (e) => { if (e.target === box) close(); });
@@ -815,8 +836,14 @@ async function renamePlayer(p) {
   refreshCurrent();
 }
 // ---- uzaklaştırma (süreli / süresiz) ve mesaj pencereleri
+const chatBanActive = (p) => p.chat_banned && (!p.chat_banned_until || new Date(p.chat_banned_until) > new Date());
 const banActive = (p) => p.banned && (!p.banned_until || new Date(p.banned_until) > new Date());
 function banTag(p) {
+  const t = gameBanTag(p);
+  if (!chatBanActive(p)) return t;
+  return el("span", {}, t, el("span", { class: "tag ban", style: "margin-left:4px", title: p.chat_ban_reason || "", textContent: "sohbet banı · " + (p.chat_banned_until ? fmtDate(p.chat_banned_until) + " tarihine kadar" : "süresiz") }));
+}
+function gameBanTag(p) {
   if (banActive(p)) {
     const until = p.banned_until ? `${fmtDate(p.banned_until)} tarihine kadar` : "süresiz";
     return el("span", {}, el("span", { class: "tag ban", textContent: "banlı · " + until }), p.ban_reason ? el("div", { class: "dim", textContent: p.ban_reason, style: "font-size:12px" }) : "");
@@ -833,17 +860,18 @@ function modal(title, fields, okText, onOk) {
   document.body.append(box);
 }
 const DURATIONS = [["1 saat", 1], ["1 gün", 24], ["3 gün", 72], ["7 gün", 168], ["30 gün", 720], ["Süresiz", 0], ["Özel tarih…", -1]];
-function banDialog(p) {
+// chat = true: yalnız pazar sohbetine yazamaz (038)
+function banDialog(p, chat = false) {
   const dur = el("select", {}, ...DURATIONS.map(([t, h]) => el("option", { value: String(h), textContent: t })));
   dur.value = "24";
   const custom = el("input", { type: "datetime-local", class: "hidden" });
   dur.onchange = () => custom.classList.toggle("hidden", dur.value !== "-1");
   const reason = el("input", { placeholder: "Sebep (oyuncu görür) — ör. Uygunsuz isim", maxLength: 120 });
-  modal(`"${p.nickname}" banla`, [
-    el("p", { class: "dim", textContent: "Banlı oyuncu sıralamada görünmez, skor gönderemez, isim değiştiremez. Süre dolunca ban kendiliğinden kalkar. Oyuncu sebebi ve bitiş tarihini oyundaki MESAJLAR ekranında görür.", style: "margin-top:0" }),
+  modal(chat ? `"${p.nickname}" sohbet banı` : `"${p.nickname}" banla`, [
+    el("p", { class: "dim", textContent: chat ? "Pazar sohbetine yazamaz; oynamaya ve takasa devam eder. Sebebi ve bitişi yazmaya çalışınca görür." : "Banlı oyuncu sıralamada görünmez, skor gönderemez, isim değiştiremez. Süre dolunca ban kendiliğinden kalkar. Oyuncu sebebi ve bitiş tarihini oyundaki MESAJLAR ekranında görür.", style: "margin-top:0" }),
     el("label", { textContent: "Süre" }), dur, custom,
     el("label", { textContent: "Sebep" }), reason,
-  ], "Banla", async () => {
+  ], chat ? "Sohbet banı ver" : "Banla", async () => {
     let until = null;
     const h = Number(dur.value);
     if (h > 0) until = new Date(Date.now() + h * 3600 * 1000).toISOString();
@@ -851,10 +879,16 @@ function banDialog(p) {
       if (!custom.value) { alert("Bitiş tarihini seç."); return false; }
       until = new Date(custom.value).toISOString();
     }
-    check(await sb.from("players").update({ banned: true, banned_until: until, ban_reason: reason.value.trim() }).eq("id", p.id));
-    say(`"${p.nickname}" banlandı (${until ? fmtDate(until) + " tarihine kadar" : "süresiz"}).`);
+    check(await sb.from("players").update(chat ? { chat_banned: true, chat_banned_until: until, chat_ban_reason: reason.value.trim() }
+      : { banned: true, banned_until: until, ban_reason: reason.value.trim() }).eq("id", p.id));
+    say(`"${p.nickname}" ${chat ? "sohbetten " : ""}banlandı (${until ? fmtDate(until) + " tarihine kadar" : "süresiz"}).`);
     refreshCurrent();
   });
+}
+async function chatUnban(p) {
+  check(await sb.from("players").update({ chat_banned: false, chat_banned_until: null, chat_ban_reason: "" }).eq("id", p.id));
+  say(`"${p.nickname}" sohbet banı kaldırıldı.`);
+  refreshCurrent();
 }
 async function unban(p) {
   check(await sb.from("players").update({ banned: false, banned_until: null, ban_reason: "" }).eq("id", p.id));
@@ -2071,6 +2105,44 @@ function loadDesignToEditor(d) {
   drawGift();
   window.scrollTo({ top: 0, behavior: "smooth" });
   say(`"${d.name}" tasarımı düzenleyiciye yüklendi${ds.image ? " (resmi yeniden seçmen gerekir)" : ""}.`);
+}
+
+// ---- OYUN İÇİ ADMİN İŞLEMLERİ (038)
+const MOD_TR = { ban: "Oyun banı", unban: "Ban kaldırma", chat_ban: "Sohbet banı", chat_unban: "Sohbet banı kaldırma" };
+async function loadModLog() {
+  const rows = check(await sb.from("mod_log").select("*").order("id", { ascending: false }).limit(200));
+  $("mlRows").replaceChildren(...(rows.length ? rows.map((r) => el("tr", {},
+    el("td", { textContent: fmtDate(r.created_at) }), el("td", { textContent: r.admin_name }), el("td", { textContent: MOD_TR[r.action] || r.action }),
+    el("td", { textContent: r.target_name }),
+    el("td", { textContent: r.action.endsWith("unban") ? "—" : r.until ? fmtDate(r.until) : "süresiz" }), el("td", { class: "wrap", textContent: r.reason || "—" })))
+    : [el("tr", {}, el("td", { colSpan: 6, class: "dim", textContent: "Henüz işlem yok." }))]));
+}
+$("mlReload").onclick = loadModLog;
+
+// ---- ZORUNLU GÜNCELLEME (039)
+async function loadAppVersions() {
+  const rows = check(await sb.from("app_versions").select("*").order("platform", { ascending: false }));
+  $("upRows").replaceChildren(...rows.map((r) => {
+    const name = r.platform === "ios" ? "iPhone (App Store)" : "Android (Google Play)";
+    const v = el("input", { placeholder: "örn. 2.1.0", value: r.min_version || "", maxLength: 14, style: "width:140px" });
+    const save = async (patch, text) => {
+      const u = check(await sb.from("app_versions").update({ ...patch, updated_at: new Date().toISOString() }).eq("platform", r.platform).select());
+      if (!u.length) return say("Kaydedilemedi: yetki yok.", true);
+      say(text); loadAppVersions();
+    };
+    const auto = el("input", { type: "checkbox", checked: r.auto_store });
+    auto.onchange = () => save({ auto_store: auto.checked }, auto.checked ? "iPhone: yeni sürüm otomatik zorunlu olur." : "iPhone: otomatik zorunluluk kapandı.");
+    return el("div", { class: "grp" }, el("h4", { textContent: name }),
+      el("div", { class: "dim", style: "margin-bottom:8px", textContent: r.min_version ? `Şu an zorunlu: ${r.min_version} ve üstü` : "Panelden zorunlu sürüm girilmemiş." }),
+      el("div", { class: "row" }, v,
+        btn("Zorunlu yap", () => {
+          const n = v.value.trim();
+          if (!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(n)) return say("Sürüm 2.1.0 biçiminde olmalı.", true);
+          if (confirm(`${name}: ${n} mağazada YAYINDA mı?\n\nTamam dersen ${n} altındaki herkes güncellemeden oynayamaz.`)) save({ min_version: n }, `${name}: ${n} zorunlu.`);
+        }, "small danger"),
+        r.min_version ? btn("Kaldır", () => save({ min_version: null }, `${name}: zorunlu sürüm kaldırıldı.`), "small") : ""),
+      r.platform === "ios" ? el("label", { class: "toggle", style: "margin-top:8px" }, auto, el("span", { textContent: "Otomatik: App Store'da yeni sürüm yayına girince (yaklaşık 3 saat sonra) kendiliğinden zorunlu olsun" })) : "");
+  }));
 }
 
 function refreshCurrent() {
